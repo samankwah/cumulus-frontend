@@ -4,7 +4,7 @@
 
 .atlas-stage {
   --ask-width: clamp(380px, 31vw, 560px);
-  --ask-width-wide: min(760px, 52vw);
+  --ask-width-wide: min(1060px, 74vw);
   --ask-gutter: clamp(16px, 1.8vw, 24px);
   --ask-surface: var(--map-panel-surface-strong);
   --ask-card: #ffffff;
@@ -910,11 +910,6 @@
   background: var(--ask-surface);
 }
 
-.ask-context {
-  display: flex;
-  margin: 0 2px 8px;
-}
-
 .ask-chip {
   display: inline-flex;
   align-items: center;
@@ -954,29 +949,43 @@
 }
 
 .ask-composer {
+  position: relative;
   display: flex;
-  align-items: flex-end;
-  gap: 8px;
-  padding: 6px 6px 6px 16px;
+  flex-direction: column;
+  gap: 2px;
+  padding: 10px 10px 8px 14px;
   border: 1px solid var(--ask-line);
-  border-radius: 24px;
+  border-radius: 18px;
   background: var(--ask-card);
-  box-shadow: 0 2px 8px rgba(30, 42, 51, 0.05);
+  box-shadow:
+    0 1px 2px rgba(30, 42, 51, 0.04),
+    0 6px 18px rgba(30, 42, 51, 0.07);
+  cursor: text;
+  container-type: inline-size;
   transition:
     border-color 140ms ease,
     box-shadow 140ms ease;
 }
 
 .ask-composer:focus-within {
-  border-color: rgba(47, 97, 197, 0.55);
-  box-shadow: 0 0 0 4px rgba(47, 97, 197, 0.12);
+  border-color: rgba(47, 97, 197, 0.45);
+  box-shadow:
+    0 0 0 4px rgba(47, 97, 197, 0.1),
+    0 6px 18px rgba(30, 42, 51, 0.07);
+}
+
+.ask-composer.is-dragging {
+  border-color: var(--accent);
+  border-style: dashed;
+  background: #f6f9ff;
 }
 
 .ask-composer textarea {
-  flex: 1 1 auto;
-  min-width: 0;
+  flex: none;
+  width: 100%;
+  min-height: 30px;
   max-height: 168px;
-  padding: 9px 0;
+  padding: 4px 2px;
   border: 0;
   background: transparent;
   color: var(--ask-ink);
@@ -987,15 +996,329 @@
 }
 
 .ask-composer textarea::placeholder {
-  color: rgba(30, 42, 51, 0.45);
+  color: rgba(30, 42, 51, 0.42);
+}
+
+/* Map chip and attached files, above the text. */
+.ask-attachments {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 0 0 4px;
+}
+
+.ask-file {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  max-width: 100%;
+  height: 30px;
+  padding: 0 4px 0 9px;
+  border: 1px solid var(--ask-line);
+  border-radius: 10px;
+  background: rgba(30, 42, 51, 0.03);
+  color: var(--ask-ink);
+  font-size: 0.8rem;
+  cursor: default;
+}
+
+.ask-file.is-error {
+  border-color: rgba(189, 85, 74, 0.35);
+  background: rgba(189, 85, 74, 0.06);
+}
+
+.ask-file.is-error .ask-file-meta {
+  color: var(--danger);
+}
+
+.ask-file-name {
+  min-width: 0;
+  max-width: 180px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 600;
+}
+
+.ask-file-meta {
+  flex: none;
+  color: var(--ask-muted);
+  font-size: 0.74rem;
+  white-space: nowrap;
+}
+
+.ask-file button {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 22px;
+  height: 22px;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--ask-muted);
+  cursor: pointer;
+}
+
+.ask-file button:hover {
+  background: rgba(30, 42, 51, 0.08);
+  color: var(--ask-ink);
+}
+
+/* Toolbar: + · skills · web search · file reading ... mic · send */
+.ask-toolbar {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 34px;
+  margin-left: -4px;
+}
+
+.ask-toolbar-gap {
+  flex: 1 1 auto;
+}
+
+.ask-tool {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex: none;
+  height: 32px;
+  padding: 0 9px;
+  border: 1px solid transparent;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--ask-muted);
+  font: 500 0.84rem/1 var(--font-body);
+  white-space: nowrap;
+  cursor: pointer;
+  transition:
+    background 140ms ease,
+    color 140ms ease,
+    border-color 140ms ease;
+}
+
+.ask-tool:hover:not(:disabled),
+.ask-tool.is-open {
+  background: rgba(30, 42, 51, 0.06);
+  color: var(--ask-ink);
+}
+
+.ask-tool:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+.ask-tool-icon {
+  justify-content: center;
+  width: 32px;
+  padding: 0;
+}
+
+.ask-toggle.is-on {
+  border-color: rgba(47, 97, 197, 0.28);
+  background: rgba(47, 97, 197, 0.1);
+  color: var(--accent-strong);
+}
+
+.ask-toggle.is-on:hover {
+  background: rgba(47, 97, 197, 0.16);
+  color: var(--accent-strong);
+}
+
+/* Narrow panel: the switches keep their icon and colour; the words go. */
+@container (max-width: 470px) {
+  .ask-tool-label {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+    white-space: nowrap;
+  }
+
+  .ask-toggle {
+    justify-content: center;
+    width: 32px;
+    padding: 0;
+  }
+}
+
+.ask-mic.is-listening {
+  background: rgba(189, 85, 74, 0.12);
+  color: var(--danger);
+  animation: ask-mic-pulse 1.4s ease-in-out infinite;
+}
+
+@keyframes ask-mic-pulse {
+  0%,
+  100% {
+    box-shadow: 0 0 0 0 rgba(189, 85, 74, 0.28);
+  }
+  50% {
+    box-shadow: 0 0 0 6px rgba(189, 85, 74, 0);
+  }
+}
+
+.ask-mic-error {
+  margin: 4px 2px 0;
+  color: var(--danger);
+  font-size: 0.76rem;
+}
+
+/* Skills picker */
+.ask-tools-wrap {
+  position: relative;
+  flex: none;
+}
+
+.ask-tools-pop {
+  position: absolute;
+  bottom: calc(100% + 10px);
+  left: -10px;
+  z-index: 5;
+  display: flex;
+  flex-direction: column;
+  width: min(340px, calc(100cqw + 20px));
+  max-height: min(420px, 60vh);
+  border: 1px solid var(--ask-line);
+  border-radius: 14px;
+  background: var(--ask-card);
+  box-shadow: 0 14px 40px rgba(30, 42, 51, 0.18);
+  cursor: default;
+}
+
+.ask-tools-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 12px 6px;
+  font-size: 0.84rem;
+}
+
+.ask-tools-head span {
+  flex: 1 1 auto;
+  color: var(--ask-muted);
+  font-size: 0.76rem;
+}
+
+.ask-tools-head button {
+  padding: 3px 8px;
+  border: 0;
+  border-radius: 6px;
+  background: rgba(30, 42, 51, 0.06);
+  color: var(--ask-ink);
+  font: 500 0.76rem/1.2 var(--font-body);
+  cursor: pointer;
+}
+
+.ask-tools-head button:hover {
+  background: rgba(30, 42, 51, 0.12);
+}
+
+.ask-tools-filter {
+  margin: 2px 12px 6px;
+  padding: 7px 10px;
+  border: 1px solid var(--ask-line);
+  border-radius: 8px;
+  background: #fff;
+  color: var(--ask-ink);
+  font: 400 16px/1.2 var(--font-body);
+  outline: none;
+}
+
+.ask-tools-filter:focus {
+  border-color: rgba(47, 97, 197, 0.55);
+}
+
+.ask-tools-list {
+  flex: 1 1 auto;
+  min-height: 0;
+  margin: 0;
+  padding: 0 6px 8px;
+  overflow-y: auto;
+  list-style: none;
+  overscroll-behavior: contain;
+}
+
+.ask-tools-list label {
+  display: flex;
+  align-items: flex-start;
+  gap: 9px;
+  padding: 7px 6px;
+  border-radius: 8px;
+  cursor: pointer;
+}
+
+.ask-tools-list label:hover {
+  background: rgba(30, 42, 51, 0.05);
+}
+
+.ask-tools-list input {
+  flex: none;
+  margin: 2px 0 0;
+  accent-color: var(--accent);
+}
+
+.ask-tools-name {
+  display: block;
+  color: var(--ask-ink);
+  font-size: 0.84rem;
+  font-weight: 600;
+}
+
+.ask-tools-desc {
+  display: -webkit-box;
+  overflow: hidden;
+  color: var(--ask-muted);
+  font-size: 0.76rem;
+  line-height: 1.35;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
+.ask-tools-empty {
+  padding: 10px 8px;
+  color: var(--ask-muted);
+  font-size: 0.82rem;
+}
+
+/* Files on the visitor's own message */
+.ask-bubble-files {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.ask-bubble-files li {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  max-width: 220px;
+  padding: 6px 10px;
+  border: 1px solid var(--ask-line);
+  border-radius: 10px;
+  background: var(--ask-card);
+  font-size: 0.8rem;
+}
+
+.ask-bubble-files span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .ask-send {
   display: grid;
   place-items: center;
   flex: none;
-  width: 38px;
-  height: 38px;
+  width: 32px;
+  height: 32px;
+  margin-left: 2px;
   border: 0;
   border-radius: 50%;
   background: var(--ink);
@@ -1016,8 +1339,8 @@
 }
 
 .ask-send:disabled {
-  background: rgba(30, 42, 51, 0.16);
-  color: rgba(255, 255, 255, 0.9);
+  background: rgba(30, 42, 51, 0.12);
+  color: #fff;
   cursor: default;
 }
 
@@ -1052,6 +1375,353 @@
   font-weight: 600;
   text-align: left;
   cursor: pointer;
+}
+
+/* Wide panel: chat.weather-skills.org layout -------------------------------------------------
+ * A history column on the left, the conversation in a centred reading column, the agent's
+ * avatar and name over each reply. The narrow panel and the phone sheet keep their own look. */
+
+.ask-main {
+  position: relative;
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+}
+
+.ask-rate.is-on {
+  color: var(--ask-ink);
+}
+
+.ask-rate.is-on svg path {
+  fill: currentColor;
+  fill-opacity: 0.18;
+}
+
+.ask-rate-error {
+  color: #b42318;
+}
+
+/* Messages, as on chat.weather-skills.org (narrow and wide panel alike). */
+
+/* Questions: a soft grey pill on the right. */
+.ask-panel .ask-bubble {
+  max-width: 78%;
+  padding: 10px 18px;
+  border-radius: 22px;
+  background: rgba(30, 42, 51, 0.065);
+  color: var(--ask-ink);
+  font-size: 1rem;
+}
+
+/* Replies: avatar and name, the answer indented under the name. */
+.ask-panel .ask-row-assistant {
+  position: relative;
+  gap: 8px;
+  padding-left: 44px;
+  font-size: 1rem;
+  line-height: 1.6;
+}
+
+.ask-panel .ask-agent {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  min-height: 36px;
+  margin-left: -44px;
+  margin-bottom: -6px;
+}
+
+.ask-agent-avatar {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  background: #fdeedd;
+  color: #c2611f;
+}
+
+.ask-agent-name {
+  font-weight: 700;
+  font-size: 0.98rem;
+}
+
+/* "Thought for 3 seconds, called 2 skills ⌄" as quiet text, not a pill. */
+.ask-panel .ask-steps-summary {
+  min-height: 26px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  font-size: 0.95rem;
+  font-weight: 400;
+}
+
+.ask-panel .ask-steps:not(.is-live) .ask-steps-dot {
+  display: none;
+}
+
+.ask-panel .ask-steps-chevron {
+  transform: rotate(90deg);
+}
+
+.ask-panel .ask-steps.is-open .ask-steps-chevron {
+  transform: rotate(-90deg);
+}
+
+.ask-panel .ask-steps.is-open {
+  padding: 8px 12px;
+  margin-left: -12px;
+}
+
+.ask-panel .ask-actions {
+  margin-top: -2px;
+}
+
+@media (min-width: 861px) {
+  .ask-panel.is-expanded {
+    --ask-surface: #ffffff;
+    flex-direction: row;
+  }
+
+  .ask-panel.is-expanded .ask-header {
+    border-bottom: 0;
+    padding: 14px 16px 10px 18px;
+  }
+
+  .ask-side-toggle + .ask-title {
+    margin-right: auto;
+  }
+
+  .ask-panel.is-expanded .ask-scroll {
+    padding: 8px 28px 16px;
+  }
+
+  .ask-panel.is-expanded .ask-log,
+  .ask-panel.is-expanded .ask-empty,
+  .ask-panel.is-expanded .ask-notice,
+  .ask-panel.is-expanded .ask-footer > * {
+    width: 100%;
+    max-width: 680px;
+    margin-inline: auto;
+  }
+
+  .ask-panel.is-expanded .ask-log {
+    gap: 26px;
+  }
+
+  .ask-panel.is-expanded .ask-footer {
+    padding: 6px 28px max(12px, env(safe-area-inset-bottom));
+    border-top: 0;
+  }
+
+  /* History column. */
+  .ask-side {
+    display: flex;
+    flex: 0 0 252px;
+    min-width: 0;
+    max-width: 252px;
+    flex-direction: column;
+    min-height: 0;
+    padding: 16px 10px 10px;
+    border-right: 1px solid var(--ask-line);
+    background: #f6f7f8;
+  }
+
+  .ask-side-new,
+  .ask-side-search {
+    display: flex;
+    align-items: center;
+    gap: 11px;
+    min-height: 38px;
+    padding: 0 12px;
+    border-radius: 10px;
+  }
+
+  .ask-side-new {
+    border: 0;
+    background: transparent;
+    color: var(--ask-ink);
+    font: 600 0.94rem/1.2 var(--font-body);
+    text-align: left;
+    cursor: pointer;
+  }
+
+  .ask-side-new:hover,
+  .ask-side-item:hover {
+    background: rgba(30, 42, 51, 0.06);
+  }
+
+  .ask-side-search {
+    margin-top: 2px;
+    color: var(--ask-muted);
+  }
+
+  .ask-side-search:focus-within {
+    background: #fff;
+    box-shadow: inset 0 0 0 1px var(--ask-line);
+  }
+
+  .ask-side-search input {
+    flex: 1;
+    min-width: 0;
+    border: 0;
+    outline: 0;
+    background: transparent;
+    color: var(--ask-ink);
+    font: 400 0.92rem/1.2 var(--font-body);
+  }
+
+  .ask-side-search input::placeholder {
+    color: var(--ask-muted);
+  }
+
+  .ask-side-list {
+    flex: 1 1 auto;
+    min-height: 0;
+    margin-top: 6px;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+  }
+
+  .ask-side-group h3 {
+    margin: 14px 12px 4px;
+    color: var(--ask-muted);
+    font-size: 0.78rem;
+    font-weight: 600;
+  }
+
+  .ask-side-group ul {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  .ask-side-item {
+    position: relative;
+    display: flex;
+    align-items: center;
+    border-radius: 10px;
+  }
+
+  .ask-side-item.is-current {
+    background: rgba(30, 42, 51, 0.09);
+  }
+
+  .ask-side-open {
+    flex: 1;
+    min-width: 0;
+    padding: 8px 4px 8px 12px;
+    border: 0;
+    background: transparent;
+    color: var(--ask-ink);
+    font: 400 0.9rem/1.3 var(--font-body);
+    text-align: left;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    cursor: pointer;
+  }
+
+  .ask-side-more {
+    display: grid;
+    flex: none;
+    place-items: center;
+    width: 28px;
+    height: 28px;
+    margin-right: 4px;
+    border: 0;
+    border-radius: 8px;
+    background: transparent;
+    color: var(--ask-muted);
+    opacity: 0;
+    cursor: pointer;
+  }
+
+  .ask-side-item:hover .ask-side-more,
+  .ask-side-item.is-current .ask-side-more,
+  .ask-side-more:focus-visible,
+  .ask-side-more[aria-expanded="true"] {
+    opacity: 1;
+  }
+
+  .ask-side-more:hover {
+    background: rgba(30, 42, 51, 0.08);
+    color: var(--ask-ink);
+  }
+
+  .ask-side-menu {
+    position: absolute;
+    top: calc(100% + 2px);
+    right: 4px;
+    z-index: 5;
+    min-width: 190px;
+    padding: 6px;
+    border: 1px solid var(--ask-line);
+    border-radius: 12px;
+    background: #fff;
+    box-shadow: 0 12px 28px rgba(30, 42, 51, 0.16);
+  }
+
+  .ask-side-menu p {
+    margin: 4px 6px 8px;
+    font-size: 0.86rem;
+    line-height: 1.35;
+  }
+
+  .ask-side-menu-item,
+  .ask-side-menu-row button {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 7px 10px;
+    border: 0;
+    border-radius: 8px;
+    background: transparent;
+    color: var(--ask-ink);
+    font: 500 0.88rem/1.2 var(--font-body);
+    cursor: pointer;
+  }
+
+  .ask-side-menu-item {
+    width: 100%;
+    color: #b42318;
+  }
+
+  .ask-side-menu-item:hover,
+  .ask-side-menu-row button:hover {
+    background: rgba(30, 42, 51, 0.06);
+  }
+
+  .ask-side-menu-row {
+    display: flex;
+    justify-content: flex-end;
+    gap: 4px;
+  }
+
+  .ask-side-menu-row .is-danger {
+    background: #b42318;
+    color: #fff;
+  }
+
+  .ask-side-menu-row .is-danger:hover {
+    background: #912018;
+  }
+
+  .ask-side-empty,
+  .ask-side-note {
+    margin: 10px 12px;
+    color: var(--ask-muted);
+    font-size: 0.8rem;
+    line-height: 1.4;
+  }
+
+  .ask-side-note {
+    margin-bottom: 2px;
+    font-size: 0.74rem;
+  }
 }
 
 /* Map chrome steps aside while the panel is open on desktop, like it does for the drawer. --------- */
@@ -1191,6 +1861,10 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
+  .ask-mic.is-listening {
+    animation: none;
+  }
+
   .ask-launcher,
   .ask-panel,
   .ask-backdrop,
@@ -1207,5 +1881,104 @@
   .ask-launcher-pulse,
   .ask-chart-open {
     animation: none;
+  }
+}
+
+/* Questions: edit and copy on hover; editing opens a box like chat.weather-skills.org. ---------- */
+
+.ask-user-actions {
+  display: flex;
+  gap: 2px;
+  margin: -6px -6px 0 0;
+  opacity: 0;
+  transition: opacity 120ms ease;
+}
+
+.ask-user-actions .ask-icon-btn {
+  width: 30px;
+  height: 30px;
+}
+
+.ask-row-user:hover .ask-user-actions,
+.ask-row-user:focus-within .ask-user-actions {
+  opacity: 1;
+}
+
+/* No hover on touch screens: keep them in view. */
+@media (hover: none) {
+  .ask-user-actions {
+    opacity: 1;
+  }
+}
+
+.ask-row-user.is-editing {
+  align-items: stretch;
+}
+
+.ask-edit {
+  width: 100%;
+  padding: 12px 20px;
+  border-radius: 24px;
+  background: rgba(30, 42, 51, 0.065);
+}
+
+.ask-edit textarea {
+  display: block;
+  width: 100%;
+  max-height: 384px;
+  padding: 0;
+  border: 0;
+  outline: 0;
+  background: transparent;
+  color: var(--ask-ink);
+  font: inherit;
+  font-size: 1rem;
+  line-height: 1.5;
+  resize: none;
+  overflow-y: auto;
+}
+
+.ask-edit-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 6px;
+  margin: 8px 0 2px;
+}
+
+.ask-edit-actions button {
+  padding: 8px 16px;
+  border: 0;
+  border-radius: 999px;
+  font: 500 0.875rem/1.2 var(--font-body);
+  cursor: pointer;
+  transition: background 120ms ease;
+}
+
+.ask-edit-cancel {
+  background: #fff;
+  color: var(--ask-ink);
+}
+
+.ask-edit-cancel:hover {
+  background: #f0f1f3;
+}
+
+.ask-edit-send {
+  background: var(--ink);
+  color: #fff;
+}
+
+.ask-edit-send:hover:not(:disabled) {
+  background: #2c3a45;
+}
+
+.ask-edit-send:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ask-user-actions {
+    transition: none;
   }
 }

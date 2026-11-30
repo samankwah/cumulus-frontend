@@ -2,10 +2,28 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 
+import { formatBytes } from "@/lib/chat/files";
 import { foldForDisplay, partsToPlainText } from "@/lib/chat/parse-content";
-import type { ChatMessage, ChatPart, ChatStep } from "@/lib/chat/types";
+import type { Rating } from "@/lib/chat/history";
+import type { ChatAttachment, ChatMessage, ChatPart, ChatStep } from "@/lib/chat/types";
+import { CHAT_MAX_CHARS } from "@/lib/chat/types";
 
-import { CheckIcon, ChevronIcon, CloseIcon, CopyIcon, DownloadIcon, RetryIcon, WarningIcon } from "./icons";
+import {
+  AssistantMark,
+  CheckIcon,
+  ChevronIcon,
+  CloseIcon,
+  CopyIcon,
+  DownloadIcon,
+  EditIcon,
+  FileIcon,
+  RetryIcon,
+  SpeakerIcon,
+  StopIcon,
+  ThumbDownIcon,
+  ThumbUpIcon,
+  WarningIcon,
+} from "./icons";
 import Markdown, { artifactUrl } from "./markdown";
 
 export function formatDuration(seconds: number): string {
@@ -15,6 +33,16 @@ export function formatDuration(seconds: number): string {
   const m = Math.floor(s / 60);
   const rest = s % 60;
   return rest ? `${m} min ${rest}s` : `${m} min`;
+}
+
+/** "3 seconds", "2 minutes 5 seconds": the wording of chat.weather-skills.org. */
+function spokenDuration(seconds: number): string {
+  const s = Math.max(1, Math.round(seconds));
+  const m = Math.floor(s / 60);
+  const rest = s % 60;
+  const part = (n: number, unit: string) => `${n} ${unit}${n === 1 ? "" : "s"}`;
+  if (!m) return part(s, "second");
+  return rest ? `${part(m, "minute")} ${part(rest, "second")}` : part(m, "minute");
 }
 
 function useNow(active: boolean) {
@@ -27,11 +55,138 @@ function useNow(active: boolean) {
   return now;
 }
 
-export function UserBubble({ text }: { text: string }) {
+export function UserBubble({
+  text,
+  files,
+  onEdit,
+}: {
+  text: string;
+  files?: ChatAttachment[];
+  /** Re-asks with new wording; resolves false when it didn't go. Absent while a reply is running. */
+  onEdit?: (text: string) => Promise<boolean>;
+}) {
+  const [editing, setEditing] = useState(false);
+  const [value, setValue] = useState(text);
+  const [sending, setSending] = useState(false);
+  const [copied, setCopied] = useState(false);
+  const boxRef = useRef<HTMLTextAreaElement>(null);
+  const editRef = useRef<HTMLButtonElement>(null);
+
+  useEffect(() => {
+    if (!editing) return;
+    const box = boxRef.current;
+    if (!box) return;
+    box.focus();
+    box.setSelectionRange(box.value.length, box.value.length);
+  }, [editing]);
+
+  // Grow the box with its text.
+  useEffect(() => {
+    const box = boxRef.current;
+    if (!box) return;
+    box.style.height = "auto";
+    box.style.height = `${Math.min(box.scrollHeight, 240)}px`;
+  }, [value, editing]);
+
+  const cancel = () => {
+    setEditing(false);
+    setValue(text);
+    window.requestAnimationFrame(() => editRef.current?.focus());
+  };
+  const save = async () => {
+    const next = value.trim();
+    if (!onEdit || !next || sending) return;
+    if (next === text.trim()) {
+      cancel();
+      return;
+    }
+    setSending(true);
+    const ok = await onEdit(next);
+    setSending(false);
+    if (ok) setEditing(false);
+  };
+
   return (
-    <div className="ask-row ask-row-user">
+    <div className={`ask-row ask-row-user${editing ? " is-editing" : ""}`}>
       <h3 className="ask-sr">You said</h3>
-      <div className="ask-bubble">{text}</div>
+      {files?.length ? (
+        <ul className="ask-bubble-files" aria-label="Attached files">
+          {files.map((file) => (
+            <li key={file.path} title={`${file.name} · ${formatBytes(file.size)}`}>
+              <FileIcon size={14} />
+              <span>{file.name}</span>
+            </li>
+          ))}
+        </ul>
+      ) : null}
+      {editing ? (
+        <div className="ask-edit">
+          <textarea
+            ref={boxRef}
+            value={value}
+            rows={1}
+            maxLength={CHAT_MAX_CHARS}
+            aria-label="Edit your question"
+            onChange={(event) => setValue(event.target.value)}
+            onKeyDown={(event) => {
+              if (event.key === "Escape") {
+                event.stopPropagation();
+                cancel();
+              } else if (event.key === "Enter" && (event.ctrlKey || event.metaKey)) {
+                // As on chat.weather-skills.org: Ctrl/Cmd+Enter sends, Enter starts a new line.
+                event.preventDefault();
+                void save();
+              }
+            }}
+          />
+          <div className="ask-edit-actions">
+            <button type="button" className="ask-edit-cancel" onClick={cancel}>
+              Cancel
+            </button>
+            <button type="button" className="ask-edit-send" onClick={() => void save()} disabled={!value.trim() || sending || !onEdit}>
+              Send
+            </button>
+          </div>
+        </div>
+      ) : (
+        <>
+          <div className="ask-bubble">{text}</div>
+          <div className="ask-user-actions">
+            {onEdit ? (
+              <button
+                ref={editRef}
+                type="button"
+                className="ask-icon-btn"
+                onClick={() => {
+                  setValue(text);
+                  setEditing(true);
+                }}
+                aria-label="Edit question"
+                title="Edit"
+              >
+                <EditIcon size={15} />
+              </button>
+            ) : null}
+            <button
+              type="button"
+              className="ask-icon-btn"
+              onClick={() => {
+                void navigator.clipboard
+                  ?.writeText(text)
+                  .then(() => {
+                    setCopied(true);
+                    window.setTimeout(() => setCopied(false), 1600);
+                  })
+                  .catch(() => undefined);
+              }}
+              aria-label={copied ? "Copied" : "Copy question"}
+              title={copied ? "Copied" : "Copy"}
+            >
+              {copied ? <CheckIcon size={15} /> : <CopyIcon size={15} />}
+            </button>
+          </div>
+        </>
+      )}
     </div>
   );
 }
@@ -66,18 +221,19 @@ function StepsBlock({ steps, live }: { steps: ChatStep[]; live: boolean }) {
   const tools = steps.filter((step) => step.kind === "tool");
   const current = [...steps].reverse().find((step) => !step.done) ?? (live ? steps[steps.length - 1] : null);
   const total = steps.reduce((sum, step) => sum + (step.seconds ?? 0), 0);
+  const called = tools.length ? `called ${tools.length} skill${tools.length === 1 ? "" : "s"}` : "";
+  const thought = total >= 1 ? `Thought for ${spokenDuration(total)}` : "";
   const summary = live && current
     ? current.label
-    : tools.length
-      ? `Worked through ${tools.length} step${tools.length === 1 ? "" : "s"}`
-      : "Thought it through";
+    : thought && called
+      ? `${thought}, ${called}`
+      : thought || (called ? called[0].toUpperCase() + called.slice(1) : "Thought it through");
 
   return (
     <div className={`ask-steps${live ? " is-live" : ""}${open ? " is-open" : ""}`}>
       <button type="button" className="ask-steps-summary" aria-expanded={open} onClick={() => setOpen((value) => !value)}>
         {live ? <Spinner /> : <span className="ask-steps-dot" aria-hidden="true" />}
         <span className="ask-steps-label">{summary}</span>
-        {!live && total >= 1 ? <span className="ask-steps-time">{formatDuration(total)}</span> : null}
         <ChevronIcon size={14} className="ask-steps-chevron" />
       </button>
       {open ? (
@@ -194,18 +350,66 @@ function renderPart(part: ChatPart, index: number, token: string | null, live: b
   return <ChartImage key={`i${index}`} src={src} alt={part.alt} filename={part.path.split("/").pop() ?? part.path} />;
 }
 
+const canSpeak = () => typeof window !== "undefined" && "speechSynthesis" in window && typeof SpeechSynthesisUtterance !== "undefined";
+
+/** Reads a reply aloud with the browser's voice; one reply at a time. */
+function useReadAloud() {
+  const [speaking, setSpeaking] = useState(false);
+  const [supported, setSupported] = useState(false);
+  const utteranceRef = useRef<SpeechSynthesisUtterance | null>(null);
+  useEffect(() => setSupported(canSpeak()), []);
+  useEffect(
+    () => () => {
+      if (utteranceRef.current && canSpeak()) window.speechSynthesis.cancel();
+    },
+    [],
+  );
+  const toggle = (text: string) => {
+    if (!canSpeak()) return;
+    if (speaking) {
+      window.speechSynthesis.cancel();
+      setSpeaking(false);
+      return;
+    }
+    window.speechSynthesis.cancel();
+    const utterance = new SpeechSynthesisUtterance(text);
+    utterance.onend = () => setSpeaking(false);
+    utterance.onerror = () => setSpeaking(false);
+    utteranceRef.current = utterance;
+    window.speechSynthesis.speak(utterance);
+    setSpeaking(true);
+  };
+  return { supported, speaking, toggle };
+}
+
+/** Markdown symbols read badly aloud: speak the words only. */
+function speakable(text: string): string {
+  return text
+    .replace(/```[\s\S]*?```/g, " ")
+    .replace(/!\[[^\]]*\]\([^)]*\)/g, " ")
+    .replace(/\[([^\]]+)\]\([^)]*\)/g, "$1")
+    .replace(/[*_`#>|]/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
 export function AssistantReply({
   message,
   token,
   isLast,
   startedAt,
   onRetry,
+  rating,
+  onRate,
 }: {
   message: Extract<ChatMessage, { role: "assistant" }>;
   token: string | null;
   isLast: boolean;
   startedAt: number | null;
   onRetry?: () => void;
+  rating?: Rating;
+  /** Absent for replies Weather Skills didn't write (local answers) or when the chat has ended. */
+  onRate?: (rating: Rating) => Promise<boolean>;
 }) {
   const working = !message.done;
   const now = useNow(working);
@@ -226,10 +430,24 @@ export function AssistantReply({
   };
 
   const hasText = parts.some((part) => part.type === "text");
+  const readAloud = useReadAloud();
+  const [rateFailed, setRateFailed] = useState(false);
+  const rateWith = async (value: Rating) => {
+    if (!onRate || rating === value) return;
+    setRateFailed(false);
+    const ok = await onRate(value);
+    if (!ok) setRateFailed(true);
+  };
 
   return (
     <div className="ask-row ask-row-assistant" aria-busy={working}>
       <h3 className="ask-sr">Assistant said</h3>
+      <div className="ask-agent" aria-hidden="true">
+        <span className="ask-agent-avatar">
+          <AssistantMark size={18} />
+        </span>
+        <span className="ask-agent-name">Weather Agent</span>
+      </div>
       {parts.map((part, index) => renderPart(part, index, token, liveSteps && index === parts.length - 1))}
 
       {working && !liveSteps ? (
@@ -261,12 +479,52 @@ export function AssistantReply({
               {copied ? <CheckIcon size={15} /> : <CopyIcon size={15} />}
             </button>
           ) : null}
+          {hasText && readAloud.supported ? (
+            <button
+              type="button"
+              className={`ask-icon-btn${readAloud.speaking ? " is-on" : ""}`}
+              onClick={() => readAloud.toggle(speakable(partsToPlainText(parts)))}
+              aria-label={readAloud.speaking ? "Stop reading" : "Read aloud"}
+              title={readAloud.speaking ? "Stop reading" : "Read aloud"}
+            >
+              {readAloud.speaking ? <StopIcon size={12} /> : <SpeakerIcon size={15} />}
+            </button>
+          ) : null}
+          {onRate && hasText ? (
+            <>
+              <button
+                type="button"
+                className={`ask-icon-btn ask-rate${rating === 1 ? " is-on" : ""}`}
+                onClick={() => void rateWith(1)}
+                aria-label="Good answer"
+                aria-pressed={rating === 1}
+                title="Good answer"
+              >
+                <ThumbUpIcon size={15} />
+              </button>
+              <button
+                type="button"
+                className={`ask-icon-btn ask-rate${rating === -1 ? " is-on" : ""}`}
+                onClick={() => void rateWith(-1)}
+                aria-label="Bad answer"
+                aria-pressed={rating === -1}
+                title="Bad answer"
+              >
+                <ThumbDownIcon size={15} />
+              </button>
+            </>
+          ) : null}
           {isLast && onRetry ? (
             <button type="button" className="ask-icon-btn" onClick={onRetry} aria-label="Ask again" title="Ask again">
               <RetryIcon size={15} />
             </button>
           ) : null}
           {message.elapsed ? <span className="ask-meta">{formatDuration(message.elapsed)}</span> : null}
+          {rateFailed ? (
+            <span className="ask-meta ask-rate-error" role="status">
+              Couldn&apos;t send your rating
+            </span>
+          ) : null}
         </div>
       ) : null}
     </div>

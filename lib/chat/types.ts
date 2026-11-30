@@ -35,8 +35,22 @@ export type AssistantSnapshot = {
   error: string | null;
 };
 
+/** A file the visitor attached; `path` is where it sits in the chat's workspace. */
+export type ChatAttachment = { path: string; name: string; size: number };
+
+/** A Weather Skills skill the visitor can switch on or off. */
+export type ChatTool = { id: string; name: string; description: string };
+
+/** The composer's switches, sent with each question. `toolIds` null means every skill. */
+export type ChatOptions = {
+  toolIds: string[] | null;
+  webSearch: boolean;
+  fileReading: boolean;
+  files: ChatAttachment[];
+};
+
 export type ChatMessage =
-  | { role: "user"; id: string; text: string }
+  | { role: "user"; id: string; text: string; files?: ChatAttachment[] }
   | ({ role: "assistant"; stopped?: boolean; elapsed?: number } & AssistantSnapshot);
 
 /** Events on the chat stream (Server-Sent Events, one JSON object per `data:` line). */
@@ -72,3 +86,11 @@ export type ChatContext = {
 };
 
 export const CHAT_MAX_CHARS = 1000;
+
+/** Attachments: per file (Vercel functions refuse request bodies over 4.5 MB), per question. */
+export const CHAT_MAX_FILE_BYTES = 4 * 1024 * 1024;
+export const CHAT_MAX_FILES = 5;
+/** File types the agent can do something useful with. */
+export const CHAT_FILE_EXTENSIONS = [
+  ".csv", ".txt", ".json", ".geojson", ".md", ".pdf", ".png", ".jpg", ".jpeg", ".xlsx", ".xls", ".nc", ".tif", ".tiff", ".zip",
+];

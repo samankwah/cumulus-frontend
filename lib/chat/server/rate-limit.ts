@@ -17,6 +17,10 @@ export const LIMITS = {
   burst: { max: 6, windowMs: 10 * 60 * 1000 },
   /** Questions per visitor per day. */
   daily: { max: 40, windowMs: 24 * 60 * 60 * 1000 },
+  /** File uploads per visitor per day (each also capped in size by the upload route). */
+  uploads: { max: 30, windowMs: 24 * 60 * 60 * 1000 },
+  /** Thumbs up/down per visitor per hour. */
+  ratings: { max: 60, windowMs: 60 * 60 * 1000 },
   /** Replies being worked on at once, across all visitors on this instance. */
   concurrent: Number(process.env.CHAT_MAX_CONCURRENT ?? 6),
 };
@@ -54,6 +58,36 @@ export function takeQuestion(key: string, now = Date.now()): LimitResult {
   return { ok: true };
 }
 
+const uploads = new Map<string, number[]>();
+
+/** Checks and, when allowed, records one file upload for `key`. */
+export function takeUpload(key: string, now = Date.now()): LimitResult {
+  const hits = (uploads.get(key) ?? []).filter((t) => t > now - LIMITS.uploads.windowMs);
+  if (hits.length >= LIMITS.uploads.max) {
+    return { ok: false, reason: "rate_limited", retryAfter: Math.max(1, Math.ceil((hits[0] + LIMITS.uploads.windowMs - now) / 1000)) };
+  }
+  hits.push(now);
+  uploads.set(key, hits);
+  if (uploads.size > 5000) {
+    for (const k of [...uploads.keys()].slice(0, 1000)) uploads.delete(k);
+  }
+  return { ok: true };
+}
+
+const ratings = new Map<string, number[]>();
+
+/** Checks and, when allowed, records one rating for `key`. */
+export function takeRating(key: string, now = Date.now()): boolean {
+  const hits = (ratings.get(key) ?? []).filter((t) => t > now - LIMITS.ratings.windowMs);
+  if (hits.length >= LIMITS.ratings.max) return false;
+  hits.push(now);
+  ratings.set(key, hits);
+  if (ratings.size > 5000) {
+    for (const k of [...ratings.keys()].slice(0, 1000)) ratings.delete(k);
+  }
+  return true;
+}
+
 /** Marks a reply as running; call the returned function exactly once when it ends. */
 export function beginRun(): () => void {
   running += 1;
@@ -74,5 +108,7 @@ export function visitorKey(headers: Headers): string {
 
 export function __resetLimitsForTests() {
   store.clear();
+  uploads.clear();
+  ratings.clear();
   running = 0;
 }

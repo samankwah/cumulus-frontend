@@ -88,6 +88,24 @@ test.describe("chat context", () => {
     expect(followUp).toContain("never ask the visitor to add or paste one");
   });
 
+  test("every turn carries the answer style, today's date and the forecast on the map", () => {
+    const context = chatContextSchema.parse({ runDate: "2026-11-17T00:00:00", modelLabel: "Aurora-IMERG · UNet" });
+    const now = new Date("2026-11-17T23:40:00Z");
+    for (const firstTurn of [true, false]) {
+      const question = buildUpstreamQuestion("Rain map for the next 7 days", context, firstTurn, now);
+      expect(question).toContain('one short line starting "Based on:"');
+      expect(question).toContain("Do not mention model versions, checkpoints");
+      expect(question).toContain("Do not add disclaimers such as plotting being hard");
+      expect(question).toContain("Today is 2026-11-17.");
+      expect(question).toContain("Use this forecast unless the visitor asks for another: Aurora-IMERG · UNet, issued 2026-11-17.");
+      expect(stripContextBlock(question)).toBe("Rain map for the next 7 days");
+    }
+    // Without a map context there is no forecast to hold the agent to, but the date still goes.
+    const bare = buildUpstreamQuestion("Hi", undefined, false, now);
+    expect(bare).not.toContain("Use this forecast");
+    expect(bare).toContain("Today is 2026-11-17.");
+  });
+
   test("rejects coordinates outside Ghana and unknown fields", () => {
     expect(chatContextSchema.safeParse({ latitude: 51.5 }).success).toBe(false);
     expect(chatContextSchema.safeParse({ model: "other" }).success).toBe(false);
@@ -225,7 +243,7 @@ test.describe("Weather Skill panel", () => {
 
     await expect(panel.locator(".ask-bubble")).toHaveText("Plot daily rainfall for Tamale");
     await expect(panel.getByText(/Here is daily rainfall for Tamale/)).toBeVisible();
-    await expect(panel.getByRole("button", { name: /Worked through \d+ steps/ })).toBeVisible();
+    await expect(panel.getByRole("button", { name: /called \d+ skills?/i })).toBeVisible();
     const chart = panel.locator(".ask-chart img");
     await expect(chart).toHaveAttribute("src", /\/api\/chat\/artifact\?token=test-token&path=tamale_daily_rainfall_last7days\.png/);
     await expect(panel.getByRole("button", { name: "Copy answer" })).toBeVisible();
@@ -233,7 +251,7 @@ test.describe("Weather Skill panel", () => {
     expect(seen[0]).toMatchObject({ token: null, message: "Plot daily rainfall for Tamale" });
 
     // Steps expand to the full list, including the agent's working notes.
-    await panel.getByRole("button", { name: /Worked through/ }).click();
+    await panel.getByRole("button", { name: /called \d+ skills?/i }).click();
     await expect(panel.getByText("Fetching IMERG rainfall around Tamale")).toBeVisible();
 
     // A follow-up carries the conversation token.

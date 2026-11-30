@@ -53,16 +53,38 @@ function describe(context: ChatContext | undefined): string | null {
     bits.push(`Cumulus forecast run of ${context.runDate}${context.modelLabel ? ` (${context.modelLabel} model)` : ""}`);
   }
   if (context.layerLabel) bits.push(`map layer "${context.layerLabel}"`);
-  return bits.length ? `The visitor is looking at: ${bits.join("; ")}.` : null;
+  if (!bits.length) return null;
+  const lines = [`The visitor is looking at: ${bits.join("; ")}.`];
+  if (context.runDate) {
+    // Answers drifted to another downscaler or an older run while claiming it was "the same one".
+    lines.push(
+      `Use this forecast unless the visitor asks for another: ${context.modelLabel ? `${context.modelLabel}, ` : ""}issued ${context.runDate}. If you can only load a different model or run, say which in a few words (for example "using the 16 Nov run, the latest I can load"); never say it is the one on the map when it is not.`,
+    );
+  }
+  return lines.join(" ");
+}
+
+/** Ghana keeps UTC all year, so the UTC date is the visitor's date. */
+function todayLine(now: Date): string {
+  return `Today is ${now.toISOString().slice(0, 10)}. "Next 7 days", "this week" and similar mean the days starting today, not the forecast's first days.`;
 }
 
 const GUIDANCE = [
   "You are answering inside Cumulus, Ghana's sub-seasonal rainfall forecast website. Visitors include farmers, agricultural extension officers and forecasters.",
-  "Write plain English first, in short paragraphs or bullets that read well on a phone, and say briefly what the result means for the visitor. Give technical detail (sources, resolution, methods) in a sentence or two, or more only when asked.",
-  "When a sensible default exists, go ahead with it and say which default you chose instead of asking to confirm.",
+  "When a sensible default exists, go ahead with it instead of asking to confirm.",
   "Use sources that cover Ghana well (IMERG, CHIRPS, RFE2, TAHMO, ECMWF) and use Ghanaian place names.",
   "If the visitor names no place, use the place they are looking at, if given.",
   "Name data sources in plain words (for example \"NASA IMERG satellite rainfall\"), not internal skill or tool names, unless the visitor asks how it was done.",
+].join(" ");
+
+/** How every answer reads; sent with every question, because follow-ups drift too. */
+const STYLE = [
+  "Write for a farmer or extension officer reading on a phone, in plain English.",
+  "Shape every answer the same way: one or two sentences that answer the question; then at most four short bullets on what it means (where it is wettest or driest, what to do); then one short line starting \"Based on:\" naming the forecast model, its issue date and the period covered.",
+  "Do not add a \"Settings I chose\" list or other headings.",
+  "Do not mention model versions, checkpoints, which variant you picked, or how the numbers might differ from other map layers, unless the visitor asks how it was made.",
+  "Do not add disclaimers such as plotting being hard or the answer possibly being wrong. If something actually failed, say what in one sentence.",
+  "End with at most one short follow-up suggestion, phrased as a question, or none.",
 ].join(" ");
 
 /** Sent with every question, not only the first: follow-ups must stay in scope too. */
@@ -74,10 +96,23 @@ const SCOPE = [
   "If a data source fails or needs a token, key, secret or other setup you don't have, never ask the visitor to add or paste one and never link to workspace, settings or secrets pages. Say briefly that this forecast can't be loaded in chat right now and that the visitor can see it on the Cumulus map. If you answer from another source instead, name that source plainly.",
 ].join(" ");
 
+/** Names the files the visitor attached to this question (already in the chat's workspace). */
+function attachedLine(paths: string[]): string | null {
+  if (!paths.length) return null;
+  const names = paths.map((path) => `"${path.replace(/["\r\n]/g, "")}"`).join(", ");
+  return `The visitor attached ${paths.length === 1 ? "this file" : "these files"} to the question; they are in this chat's files: ${names}. Read ${paths.length === 1 ? "it" : "them"} when answering.`;
+}
+
 /** The text actually sent upstream for one question. */
-export function buildUpstreamQuestion(question: string, context: ChatContext | undefined, firstTurn: boolean): string {
+export function buildUpstreamQuestion(
+  question: string,
+  context: ChatContext | undefined,
+  firstTurn: boolean,
+  now: Date = new Date(),
+  attachments: string[] = [],
+): string {
   const looking = describe(context);
-  const lines = firstTurn ? [GUIDANCE, SCOPE, looking] : [SCOPE, looking];
+  const lines = [...(firstTurn ? [GUIDANCE] : []), STYLE, SCOPE, todayLine(now), looking, attachedLine(attachments)];
   const body = lines.filter(Boolean).join("\n");
   return body ? `${OPEN}\n${body}\n${CLOSE}\n\n${question}` : question;
 }

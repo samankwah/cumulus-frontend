@@ -7,9 +7,10 @@ import { chatError, DISABLED_MESSAGE, isCrossSite } from "@/lib/chat/server/http
 import { beginRun, takeQuestion, visitorKey } from "@/lib/chat/server/rate-limit";
 import { openSocketSession } from "@/lib/chat/server/socket";
 import { sseResponse, watchReply } from "@/lib/chat/server/stream";
-import { signChatToken, verifyChatToken } from "@/lib/chat/server/token";
+import { signChatToken, UUID_PATTERN, verifyChatToken } from "@/lib/chat/server/token";
 import { createChat, getChat, listToolIds, startTurn, UpstreamError } from "@/lib/chat/server/upstream";
-import { CHAT_MAX_CHARS } from "@/lib/chat/types";
+import { safeArtifactPath } from "@/lib/chat/parse-content";
+import { CHAT_MAX_CHARS, CHAT_MAX_FILES } from "@/lib/chat/types";
 
 /**
  * Ask the Weather Skills assistant. Streams the reply as Server-Sent Events.
@@ -28,6 +29,16 @@ const bodySchema = z
     token: z.string().max(2000).nullish(),
     message: z.string().trim().min(1).max(CHAT_MAX_CHARS),
     context: chatContextSchema.nullish(),
+    /** Skills the visitor left switched on; missing means all of them. */
+    toolIds: z.array(z.string().max(300)).max(500).nullish(),
+    webSearch: z.boolean().optional(),
+    fileReading: z.boolean().optional(),
+    /** The question being edited: the new one replaces it (and everything after it). */
+    editOf: z.string().regex(UUID_PATTERN).optional(),
+    files: z
+      .array(z.object({ path: z.string().max(200), name: z.string().max(200), size: z.number().int().nonnegative() }).strict())
+      .max(CHAT_MAX_FILES)
+      .optional(),
   })
   .strict();
 
@@ -41,6 +52,12 @@ export async function POST(request: Request) {
     body = bodySchema.parse(await request.json());
   } catch {
     return chatError("bad_request", `Please write a question of up to ${CHAT_MAX_CHARS} characters.`, 400);
+  }
+
+  // Attachments live in the visitor's own chat, so they need its token and plain relative paths.
+  const files = (body.files ?? []).filter((file) => safeArtifactPath(file.path) === file.path);
+  if (files.length !== (body.files ?? []).length || (files.length && !body.token)) {
+    return chatError("bad_request", "One of the attached files can't be used. Remove it and attach it again.", 400);
   }
 
   let chatId: string | null = null;
@@ -78,26 +95,45 @@ export async function POST(request: Request) {
         return;
       }
 
-      const [toolIds, chat] = await Promise.all([
+      const [allToolIds, chat] = await Promise.all([
         listToolIds(config),
         chatId ? getChat(config, chatId) : createChat(config),
       ]);
       const history = chat.chat?.history;
-      const parentId = history?.currentId ?? null;
+      let parentId = history?.currentId ?? null;
       const previous = parentId ? history?.messages[parentId] : undefined;
       if (previous?.role === "assistant" && !previous.done && !previous.error) {
         send({ type: "error", code: "busy", message: "Still working on your last question. Wait for it to finish or stop it first." });
         return;
       }
+      // An edited question starts a new branch from where the original was asked.
+      if (body.editOf) {
+        const edited = chatId ? history?.messages[body.editOf] : undefined;
+        if (edited?.role !== "user") {
+          send({ type: "error", code: "bad_request", message: "That question can't be edited any more. Ask it again instead." });
+          return;
+        }
+        parentId = edited.parentId ?? null;
+      }
 
+      // Only real skills; an empty choice is the visitor switching every skill off.
+      const toolIds = body.toolIds ? allToolIds.filter((id) => body.toolIds!.includes(id)) : allToolIds;
       const firstTurn = !parentId;
       const turn = await startTurn(config, {
         chatId: chat.id,
         revision: chat.meta?.revision ?? 0,
         parentId,
-        content: buildUpstreamQuestion(body.message, body.context ?? undefined, firstTurn),
+        content: buildUpstreamQuestion(
+          body.message,
+          body.context ?? undefined,
+          firstTurn,
+          new Date(),
+          files.map((file) => file.path),
+        ),
         sessionId: session.sessionId,
         toolIds,
+        features: { webSearch: body.webSearch ?? false, fileReading: body.fileReading ?? true },
+        files,
         generateTitle: firstTurn,
       });
 

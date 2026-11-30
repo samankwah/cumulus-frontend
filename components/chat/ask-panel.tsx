@@ -2,22 +2,14 @@
 
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 
-import type { ChatContext } from "@/lib/chat/types";
+import type { ChatContext, ChatOptions } from "@/lib/chat/types";
 import { CHAT_MAX_CHARS } from "@/lib/chat/types";
 import type { useWeatherChat } from "@/lib/chat/use-weather-chat";
 
 import { AssistantReply, formatDuration, UserBubble } from "./chat-message";
-import {
-  ArrowDownIcon,
-  CloseIcon,
-  CollapseIcon,
-  ExpandIcon,
-  NewChatIcon,
-  PinIcon,
-  SendIcon,
-  StopIcon,
-  WarningIcon,
-} from "./icons";
+import ChatSidebar from "./chat-sidebar";
+import Composer, { loadSettings } from "./composer";
+import { ArrowDownIcon, CloseIcon, CollapseIcon, ExpandIcon, NewChatIcon, SidebarIcon, WarningIcon } from "./icons";
 
 type Chat = ReturnType<typeof useWeatherChat>;
 
@@ -70,7 +62,10 @@ export default function AskPanel({
   keyboardInset,
   onSheetDragStart,
 }: AskPanelProps) {
-  const { messages, phase, notice, startedAt, send, stop, reset, resume, canResume, dismissNotice } = chat;
+  const { messages, phase, notice, startedAt, send, upload, stop, reset, resume, canResume, dismissNotice } = chat;
+  const showSide = expanded && !isSheet;
+  // The history column starts open where there's room for it beside the conversation.
+  const [sideOpen, setSideOpen] = useState(() => typeof window === "undefined" || window.innerWidth >= 1200);
   const [draft, setDraft] = useState("");
   const [useContext, setUseContext] = useState(true);
   const [announcement, setAnnouncement] = useState("");
@@ -98,14 +93,6 @@ export default function AskPanel({
   useEffect(() => {
     if (!isCoarsePointer()) inputRef.current?.focus({ preventScroll: true });
   }, []);
-
-  // Grow the box with its text, up to ~6 lines.
-  useLayoutEffect(() => {
-    const input = inputRef.current;
-    if (!input) return;
-    input.style.height = "auto";
-    input.style.height = `${Math.min(input.scrollHeight, 168)}px`;
-  }, [draft]);
 
   // Stick to the newest message unless the visitor scrolled up to read.
   const onScroll = useCallback(() => {
@@ -157,6 +144,17 @@ export default function AskPanel({
     return () => observer.disconnect();
   }, [measureSpacer, messages.length]);
 
+  // Opening a past chat from the sidebar shows its latest messages.
+  const firstChatId = useRef(chat.chatId);
+  useEffect(() => {
+    if (chat.chatId === firstChatId.current) return;
+    firstChatId.current = chat.chatId;
+    setPinCount(0);
+    setSpacer(0);
+    setAtBottom(true);
+    window.requestAnimationFrame(() => scrollToBottom(false));
+  }, [chat.chatId, scrollToBottom]);
+
   // Reopening the panel (or restoring after a reload) shows the latest messages.
   useEffect(() => {
     if (messages.length) scrollToBottom(false);
@@ -188,21 +186,24 @@ export default function AskPanel({
   const area = context?.areaName ?? null;
   const suggestions = useMemo(() => suggestionsFor(area), [area]);
 
-  const submit = async (text: string) => {
+  /** Resolves false when the question didn't go (the box gets it back). */
+  const submit = async (text: string, options?: ChatOptions, editOf?: string): Promise<boolean> => {
     const question = text.trim();
-    if (!question || working || blocked) return;
-    setDraft("");
+    if (!question || working || blocked) return false;
+    if (!editOf) setDraft("");
     setPinCount((count) => count + 1);
-    const result = await send(question, useContext && context ? context : undefined);
-    if (result?.restore) setDraft((current) => current || result.restore);
+    const result = await send(question, useContext && context ? context : undefined, options, editOf);
+    if (result?.restore) {
+      // An edit stays open in its own box; a new question goes back into the input.
+      if (!editOf) setDraft((current) => current || result.restore);
+      return false;
+    }
+    return true;
   };
 
-  const onKeyDown = (event: React.KeyboardEvent<HTMLTextAreaElement>) => {
-    if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing && !isCoarsePointer()) {
-      event.preventDefault();
-      void submit(draft);
-    }
-  };
+  /** Re-asks an earlier question with new wording, keeping its files and the visitor's switches. */
+  const submitEdit = (id: string, files: ChatOptions["files"] | undefined) => (text: string) =>
+    submit(text, { ...loadSettings(), files: files ?? [] }, id);
 
   const onPanelKeyDown = (event: React.KeyboardEvent) => {
     if (event.key !== "Escape") return;
@@ -218,7 +219,7 @@ export default function AskPanel({
 
   return (
     <section
-      className={`ask-panel${expanded ? " is-expanded" : ""}${isSheet ? " is-sheet" : ""}`}
+      className={`ask-panel${expanded ? " is-expanded" : ""}${isSheet ? " is-sheet" : ""}${showSide && sideOpen ? " has-side" : ""}`}
       role={isSheet ? "dialog" : "complementary"}
       aria-modal={isSheet ? true : undefined}
       aria-label="Weather Skill"
@@ -235,156 +236,158 @@ export default function AskPanel({
           <span />
         </div>
       ) : null}
-      <header className="ask-header" onPointerDown={isSheet ? onSheetDragStart : undefined}>
-        <h2 className="ask-title">Weather Skill</h2>
-        <div className="ask-header-actions">
-          {!empty ? (
-            <button type="button" className="ask-icon-btn" onClick={reset} aria-label="New conversation" title="New conversation">
-              <NewChatIcon size={17} />
-            </button>
-          ) : null}
-          {!isSheet ? (
+      {showSide && sideOpen ? (
+        <ChatSidebar history={chat.history} currentId={chat.chatId} onNew={reset} onOpen={chat.open} onRemove={chat.remove} />
+      ) : null}
+      <div className="ask-main">
+        <header className="ask-header" onPointerDown={isSheet ? onSheetDragStart : undefined}>
+          {showSide ? (
             <button
               type="button"
-              className="ask-icon-btn"
-              onClick={onToggleExpanded}
-              aria-label={expanded ? "Make panel narrower" : "Make panel wider"}
-              title={expanded ? "Narrower" : "Wider"}
+              className="ask-icon-btn ask-side-toggle"
+              onClick={() => setSideOpen((value) => !value)}
+              aria-label={sideOpen ? "Hide your chats" : "Show your chats"}
+              aria-expanded={sideOpen}
+              title={sideOpen ? "Hide chats" : "Show chats"}
             >
-              {expanded ? <CollapseIcon size={16} /> : <ExpandIcon size={16} />}
+              <SidebarIcon size={17} />
             </button>
           ) : null}
-          <button type="button" className="ask-icon-btn" onClick={onClose} aria-label="Close" title="Close (Esc)">
-            <CloseIcon size={18} />
-          </button>
-        </div>
-      </header>
-
-      <div className="ask-scroll" ref={scrollRef} onScroll={onScroll}>
-        {empty ? (
-          <div className="ask-empty">
-            <h3>{area ? `What would you like to know about ${area}?` : "Ask about rain anywhere in Ghana"}</h3>
-            <ul className="ask-suggestions" aria-label="Suggested questions">
-              {suggestions.map((suggestion) => (
-                <li key={suggestion}>
-                  <button type="button" onClick={() => void submit(suggestion)} disabled={blocked}>
-                    {suggestion}
-                  </button>
-                </li>
-              ))}
-            </ul>
+          <h2 className="ask-title">Weather Skill</h2>
+          <div className="ask-header-actions">
+            {!empty ? (
+              <button type="button" className="ask-icon-btn" onClick={reset} aria-label="New conversation" title="New conversation">
+                <NewChatIcon size={17} />
+              </button>
+            ) : null}
+            {!isSheet ? (
+              <button
+                type="button"
+                className="ask-icon-btn"
+                onClick={onToggleExpanded}
+                aria-label={expanded ? "Make panel narrower" : "Make panel wider"}
+                title={expanded ? "Narrower" : "Wider"}
+              >
+                {expanded ? <CollapseIcon size={16} /> : <ExpandIcon size={16} />}
+              </button>
+            ) : null}
+            <button type="button" className="ask-icon-btn" onClick={onClose} aria-label="Close" title="Close (Esc)">
+              <CloseIcon size={18} />
+            </button>
           </div>
-        ) : (
-          <div className="ask-log" ref={logRef} role="log" aria-live="off" aria-label="Conversation">
-            {messages.map((message, index) =>
-              message.role === "user" ? (
-                <UserBubble key={message.id} text={message.text} />
-              ) : (
-                <AssistantReply
+        </header>
+
+        <div className="ask-scroll" ref={scrollRef} onScroll={onScroll}>
+          {empty ? (
+            <div className="ask-empty">
+              <h3>{area ? `What would you like to know about ${area}?` : "Ask about rain anywhere in Ghana"}</h3>
+              <ul className="ask-suggestions" aria-label="Suggested questions">
+                {suggestions.map((suggestion) => (
+                  <li key={suggestion}>
+                    <button type="button" onClick={() => void submit(suggestion)} disabled={blocked}>
+                      {suggestion}
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          ) : (
+            <div className="ask-log" ref={logRef} role="log" aria-live="off" aria-label="Conversation">
+              {messages.map((message, index) =>
+                message.role === "user" ? (
+                  <UserBubble
                   key={message.id}
-                  message={message}
-                  token={chat.token}
-                  isLast={index === messages.length - 1}
-                  startedAt={index === messages.length - 1 ? startedAt : null}
-                  onRetry={!working ? retry : undefined}
+                  text={message.text}
+                  files={message.files}
+                  onEdit={!working && !blocked ? submitEdit(message.id, message.files) : undefined}
                 />
-              ),
-            )}
-          </div>
-        )}
+                ) : (
+                  <AssistantReply
+                    key={message.id}
+                    message={message}
+                    token={chat.token}
+                    isLast={index === messages.length - 1}
+                    startedAt={index === messages.length - 1 ? startedAt : null}
+                    onRetry={!working ? retry : undefined}
+                    rating={chat.ratings[message.id]}
+                    onRate={chat.token && !message.id.startsWith("local-") ? (value) => chat.rate(message.id, value) : undefined}
+                  />
+                ),
+              )}
+            </div>
+          )}
 
-        {notice ? (
-          <div className={`ask-notice ask-notice-${notice.code}`} role="alert">
-            <WarningIcon size={16} />
-            <div>
-              <p>
-                {notice.message}
-                {blocked ? ` You can ask again in ${formatDuration(waitSeconds)}.` : ""}
-              </p>
-              <div className="ask-notice-actions">
-                {canResume ? (
-                  <button type="button" onClick={resume}>
-                    Reconnect
+          {notice ? (
+            <div className={`ask-notice ask-notice-${notice.code}`} role="alert">
+              <WarningIcon size={16} />
+              <div>
+                <p>
+                  {notice.message}
+                  {blocked ? ` You can ask again in ${formatDuration(waitSeconds)}.` : ""}
+                </p>
+                <div className="ask-notice-actions">
+                  {canResume ? (
+                    <button type="button" onClick={resume}>
+                      Reconnect
+                    </button>
+                  ) : null}
+                  {notice.code === "expired" ? (
+                    <button type="button" onClick={reset}>
+                      Start a new conversation
+                    </button>
+                  ) : null}
+                  <button type="button" className="is-quiet" onClick={dismissNotice}>
+                    Dismiss
                   </button>
-                ) : null}
-                {notice.code === "expired" ? (
-                  <button type="button" onClick={reset}>
-                    Start a new conversation
-                  </button>
-                ) : null}
-                <button type="button" className="is-quiet" onClick={dismissNotice}>
-                  Dismiss
-                </button>
+                </div>
               </div>
             </div>
-          </div>
-        ) : null}
-        {!empty && spacer > 0 ? <div className="ask-spacer" style={{ height: spacer }} aria-hidden="true" /> : null}
-      </div>
+          ) : null}
+          {!empty && spacer > 0 ? <div className="ask-spacer" style={{ height: spacer }} aria-hidden="true" /> : null}
+        </div>
 
-      {!atBottom && !empty ? (
-        <button type="button" className="ask-jump" onClick={() => { setAtBottom(true); scrollToBottom(true); }} aria-label="Scroll to latest">
-          <ArrowDownIcon size={16} />
-        </button>
-      ) : null}
-
-      <footer className="ask-footer">
-        {context && contextLabel && useContext ? (
-          <div className="ask-context">
-            <span className="ask-chip" title="Your questions include what the map is showing">
-              <PinIcon size={13} />
-              <span>{contextLabel}</span>
-              <button type="button" onClick={() => setUseContext(false)} aria-label={`Don't include ${contextLabel}`}>
-                <CloseIcon size={12} />
-              </button>
-            </span>
-          </div>
+        {!atBottom && !empty ? (
+          <button
+            type="button"
+            className="ask-jump"
+            onClick={() => {
+              setAtBottom(true);
+              scrollToBottom(true);
+            }}
+            aria-label="Scroll to latest"
+          >
+            <ArrowDownIcon size={16} />
+          </button>
         ) : null}
-        <form
-          className={`ask-composer${working ? " is-working" : ""}`}
-          onSubmit={(event) => {
-            event.preventDefault();
-            void submit(draft);
-          }}
-        >
-          <label htmlFor="ask-input" className="ask-sr">
-            Your question
-          </label>
-          <textarea
-            id="ask-input"
-            ref={inputRef}
-            value={draft}
-            rows={1}
-            maxLength={CHAT_MAX_CHARS}
+
+        <footer className="ask-footer">
+          <Composer
+            draft={draft}
+            setDraft={setDraft}
+            inputRef={inputRef}
             placeholder={working ? "Working on it…" : area ? `Ask about ${area}…` : "Ask about rainfall in Ghana…"}
-            enterKeyHint="send"
-            onChange={(event) => setDraft(event.target.value)}
-            onKeyDown={onKeyDown}
-            disabled={blocked}
+            working={working}
+            blocked={blocked}
+            onSend={submit}
+            onStop={() => void stop()}
+            upload={upload}
+            contextLabel={context && contextLabel && useContext ? contextLabel : null}
+            onRemoveContext={() => setUseContext(false)}
           />
-          {working ? (
-            <button type="button" className="ask-send is-stop" onClick={() => void stop()} aria-label="Stop answering" title="Stop (Esc)">
-              <StopIcon size={13} />
-            </button>
-          ) : (
-            <button type="submit" className="ask-send" disabled={!draft.trim() || blocked} aria-label="Send question" title="Send">
-              <SendIcon size={18} />
-            </button>
-          )}
-        </form>
-        <p className="ask-disclaimer">
-          {remaining <= 200 ? <span className={remaining <= 0 ? "is-over" : ""}>{remaining} characters left · </span> : null}
-          AI answers can be wrong. Check official{" "}
-          <a href="https://www.meteo.gov.gh" target="_blank" rel="noopener noreferrer">
-            GMet
-          </a>{" "}
-          forecasts. Powered by{" "}
-          <a href="https://weather-skills.org" target="_blank" rel="noopener noreferrer">
-            Weather Skills
-          </a>
-          .
-        </p>
-      </footer>
+          <p className="ask-disclaimer">
+            {remaining <= 200 ? <span className={remaining <= 0 ? "is-over" : ""}>{remaining} characters left · </span> : null}
+            AI answers can be wrong. Check official{" "}
+            <a href="https://www.meteo.gov.gh" target="_blank" rel="noopener noreferrer">
+              GMet
+            </a>{" "}
+            forecasts. Powered by{" "}
+            <a href="https://weather-skills.org" target="_blank" rel="noopener noreferrer">
+              Weather Skills
+            </a>
+            .
+          </p>
+        </footer>
+      </div>
 
       <div className="ask-sr" role="status" aria-live="polite" aria-atomic="true">
         {announcement}

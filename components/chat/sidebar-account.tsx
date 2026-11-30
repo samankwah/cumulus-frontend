@@ -7,15 +7,20 @@ import { groupLabel } from "@/lib/chat/history";
 import {
   ArchiveIcon,
   BuildingIcon,
-  CheckIcon,
+  ChatCloudIcon,
+  ChevronIcon,
   EditIcon,
   LinkIcon,
   LockIcon,
   MoreIcon,
+  ClockIcon,
   PushPinIcon,
   TrashIcon,
   UsersIcon,
+  WorkspaceIcon,
 } from "./icons";
+import { StatusDot, type TaskViewState } from "./task-view";
+import { taskDot, type WeatherTasks } from "./use-weather-tasks";
 
 /**
  * The Weather Skills account's chats and organization, for signed-in Cumulus admins: the same
@@ -60,35 +65,63 @@ export function useWeatherAdmin(active: boolean): WeatherAdmin | null {
   return admin;
 }
 
+/** "Organization" row: the workspace's name; opens to show this month's spend against its limit. */
 function OrgRow() {
   const [org, setOrg] = useState<Org | null>(null);
+  const [open, setOpen] = useState(false);
   useEffect(() => {
     fetch("/api/admin/weather/org", { cache: "no-store" })
       .then((response) => (response.ok ? response.json() : null))
       .then((data: { org: Org | null } | null) => setOrg(data?.org ?? null))
       .catch(() => undefined);
   }, []);
-  if (!org) return null;
-  const share = org.monthlyLimitUsd ? Math.min(1, org.spentUsd / org.monthlyLimitUsd) : null;
+  const share = org?.monthlyLimitUsd ? Math.min(1, org.spentUsd / org.monthlyLimitUsd) : null;
   return (
-    <div className="ask-side-org" title="Weather Skills organization the chat runs in">
-      <BuildingIcon size={17} />
-      <div>
-        <span className="ask-side-org-label">Organization</span>
-        <span className="ask-side-org-name">{org.name}</span>
-        <span className={`ask-side-org-spend${share !== null && share >= 0.9 ? " is-high" : ""}`}>
-          {usd(org.spentUsd)}
-          {org.monthlyLimitUsd ? ` of ${usd(org.monthlyLimitUsd)}` : ""} this month
-        </span>
-        {share !== null ? (
-          <span className="ask-side-org-bar" aria-hidden="true">
-            <span style={{ width: `${Math.round(share * 100)}%` }} />
+    <div className="ask-side-org">
+      <button type="button" className="ask-side-nav" onClick={() => setOpen((value) => !value)} aria-expanded={open} disabled={!org}>
+        <BuildingIcon size={17} />
+        <span>Organization</span>
+        {org ? <span className="ask-side-org-name">{org.name}</span> : null}
+        <ChevronIcon size={14} className={`ask-side-chevron${open ? " is-open" : ""}`} />
+      </button>
+      {open && org ? (
+        <div className="ask-side-org-detail">
+          <span className={`ask-side-org-spend${share !== null && share >= 0.9 ? " is-high" : ""}`}>
+            {usd(org.spentUsd)}
+            {org.monthlyLimitUsd ? ` of ${usd(org.monthlyLimitUsd)}` : ""} spent this month
           </span>
-        ) : null}
-      </div>
+          {share !== null ? (
+            <span className="ask-side-org-bar" aria-hidden="true">
+              <span style={{ width: `${Math.round(share * 100)}%` }} />
+            </span>
+          ) : null}
+        </div>
+      ) : null}
     </div>
   );
 }
+
+/** A collapsible heading with a chevron, like the Weather Skills sidebar's sections and day groups. */
+function Fold({ title, level, children }: { title: string; level: "section" | "group"; children: React.ReactNode }) {
+  const [open, setOpen] = useState(true);
+  return (
+    <section className={level === "section" ? "ask-side-section" : "ask-side-group"}>
+      <button type="button" className={`ask-side-fold is-${level}`} onClick={() => setOpen((value) => !value)} aria-expanded={open}>
+        <ChevronIcon size={level === "section" ? 14 : 12} className={`ask-side-chevron${open ? " is-open" : ""}`} />
+        {title}
+      </button>
+      {open ? children : null}
+    </section>
+  );
+}
+
+const initials = (name: string) =>
+  name
+    .split(/\s+/)
+    .filter(Boolean)
+    .slice(0, 2)
+    .map((word) => word[0]!.toUpperCase())
+    .join("") || "?";
 
 type Pending = { id: string; kind: "share" | "delete" } | null;
 
@@ -98,6 +131,10 @@ export default function SidebarAccount({
   currentId,
   onOpen,
   onDeletedCurrent,
+  tasks,
+  taskView,
+  onTaskView,
+  search,
 }: {
   admin: WeatherAdmin;
   query: string;
@@ -105,6 +142,11 @@ export default function SidebarAccount({
   currentId: string;
   onOpen: (id: string) => Promise<boolean>;
   onDeletedCurrent: () => void;
+  tasks: WeatherTasks | null;
+  taskView: TaskViewState | null;
+  onTaskView: (view: TaskViewState | null) => void;
+  /** The search box, placed under the top rows as on chat.weather-skills.org. */
+  search: React.ReactNode;
 }) {
   const [chats, setChats] = useState<AccountChat[]>([]);
   const [pinned, setPinned] = useState<AccountChat[]>([]);
@@ -284,6 +326,7 @@ export default function SidebarAccount({
           >
             <span className="ask-side-title">
               {chat.team && !chat.mine ? <LockIcon size={12} /> : null}
+              <ChatCloudIcon size={15} />
               <span>{flash?.id === chat.id ? flash.text : chat.title}</span>
             </span>
             {chat.team && chat.ownerName ? <span className="ask-side-owner">{chat.ownerName}</span> : null}
@@ -410,26 +453,77 @@ export default function SidebarAccount({
 
   const groups = (title: string, list: { label: string; chats: AccountChat[] }[]) =>
     list.length ? (
-      <section className="ask-side-section">
-        <h3 className="ask-side-heading">{title}</h3>
+      <Fold title={title} level="section">
         {list.map((group) => (
-          <div key={group.label} className="ask-side-group">
-            <h4>{group.label}</h4>
+          <Fold key={group.label} title={group.label} level="group">
             <ul>{group.chats.map(row)}</ul>
-          </div>
+          </Fold>
         ))}
-      </section>
+      </Fold>
     ) : null;
+
+  const needle = query.trim().toLowerCase();
+  const pinnedTasks = (tasks?.tasks ?? []).filter((task) => task.pinned && (!needle || task.name.toLowerCase().includes(needle)));
+  const unseen = (tasks?.tasks ?? []).filter((task) => {
+    const dot = taskDot(task);
+    return dot && dot !== "running" && !task.pinned;
+  }).length;
 
   return (
     <>
-      <OrgRow />
+      <div className="ask-side-top">
+        <a className="ask-side-nav" href="https://chat.weather-skills.org/workspace" target="_blank" rel="noopener noreferrer">
+          <WorkspaceIcon size={17} />
+          <span>Workspace</span>
+        </a>
+        <button
+          type="button"
+          className={`ask-side-nav${taskView?.kind === "list" || taskView?.kind === "new" ? " is-current" : ""}`}
+          onClick={() => onTaskView({ kind: "list" })}
+        >
+          <ClockIcon size={17} />
+          <span>Scheduled tasks</span>
+          {unseen ? (
+            <span className="ask-side-badge" aria-label={`${unseen} new results`}>
+              {unseen}
+            </span>
+          ) : null}
+        </button>
+        <OrgRow />
+      </div>
+      <div className="ask-side-divider" />
+      {search}
       <div className="ask-side-list">
+        {pinnedTasks.length ? (
+          <Fold title="Scheduled tasks" level="section">
+            <ul>
+              {pinnedTasks.map((task) => {
+                const current = taskView?.kind === "task" && taskView.id === task.id;
+                return (
+                  <li key={task.id} className={`ask-side-item${current ? " is-current" : ""}`}>
+                    <button
+                      type="button"
+                      className="ask-side-open"
+                      onClick={() => onTaskView({ kind: "task", id: task.id })}
+                      aria-current={current ? "page" : undefined}
+                      title={task.name}
+                    >
+                      <span className="ask-side-title">
+                        <ClockIcon size={15} />
+                        <span className={task.enabled ? "" : "is-paused"}>{task.name}</span>
+                        <StatusDot status={taskDot(task)} />
+                      </span>
+                    </button>
+                  </li>
+                );
+              })}
+            </ul>
+          </Fold>
+        ) : null}
         {sections.pinned.length ? (
-          <section className="ask-side-section">
-            <h3 className="ask-side-heading">Pinned</h3>
+          <Fold title="Pinned chats" level="section">
             <ul>{sections.pinned.map(row)}</ul>
-          </section>
+          </Fold>
         ) : null}
         {groups("Private chats", sections.mine)}
         {groups("Team chats", sections.team)}
@@ -450,9 +544,15 @@ export default function SidebarAccount({
           <p className="ask-side-empty">Loading…</p>
         ) : null}
       </div>
-      <p className="ask-side-note">
-        <CheckIcon size={12} /> Signed in as {admin.name}. These are the Weather Skills account&apos;s chats.
-      </p>
+      <div className="ask-side-user" title="Signed in to the Cumulus admin. These are the Weather Skills account's chats and tasks.">
+        <span className="ask-side-avatar" aria-hidden="true">
+          {initials(admin.name)}
+        </span>
+        <span className="ask-side-user-text">
+          <strong>{admin.name}</strong>
+          <small>Cumulus {admin.role}</small>
+        </span>
+      </div>
     </>
   );
 }

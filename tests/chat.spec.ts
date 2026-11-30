@@ -2,6 +2,7 @@ import type { Page, Route } from "@playwright/test";
 import { expect, test } from "@playwright/test";
 
 import { buildUpstreamQuestion, chatContextSchema, stripContextBlock } from "../lib/chat/context";
+import { describeCron } from "../lib/chat/cron-text";
 import { foldForDisplay, parseAssistantContent, safeArtifactPath } from "../lib/chat/parse-content";
 import { isGhanaRelated, outOfScopePlace } from "../lib/chat/scope";
 import { __resetLimitsForTests, beginRun, LIMITS, takeQuestion } from "../lib/chat/server/rate-limit";
@@ -454,7 +455,9 @@ test.describe("Weather Skill account sidebar", () => {
     const panel = await openWide(page);
     await expect(panel.getByText("Private chats")).toBeVisible();
     await expect(panel.getByText("Team chats")).toBeVisible();
-    await expect(panel.getByText("US$120 of US$2,000 this month")).toBeVisible();
+    // The Organization row opens to show this month's spend.
+    await panel.getByRole("button", { name: /Organization/ }).click();
+    await expect(panel.getByText("US$120 of US$2,000 spent this month")).toBeVisible();
     // Only your own chats have the ⋯ menu.
     await expect(panel.getByRole("button", { name: "More for Tamale rainfall check" })).toHaveCount(1);
     await expect(panel.getByRole("button", { name: "More for Kenya forecast error" })).toHaveCount(0);
@@ -466,4 +469,143 @@ test.describe("Weather Skill account sidebar", () => {
     await expect(box).toHaveAttribute("placeholder", /Mary's team chat: read only/);
     await expect(panel.getByRole("button", { name: "Edit question" })).toHaveCount(0);
   });
+});
+
+test.describe("Weather Skill scheduled tasks", () => {
+  const MINE = "bbbbbbbb-0000-4000-8000-000000000001";
+  const THEIRS = "bbbbbbbb-0000-4000-8000-000000000002";
+  const RUN = "bbbbbbbb-0000-4000-8000-0000000000aa";
+  const now = Math.floor(Date.now() / 1000);
+  const base = {
+    toolIds: null,
+    webSearch: false,
+    fileReading: false,
+    timeoutMinutes: null,
+    runnerType: "",
+    updatedAt: now,
+  };
+  const mine = {
+    ...base,
+    id: MINE,
+    name: "Weekly Ghana rain summary",
+    prompt: "Summarise last week's rain across Ghana",
+    cron: "0 7 * * 1-5",
+    enabled: true,
+    pinned: true,
+    team: false,
+    mine: true,
+    email: false,
+    seenRunId: null,
+    lastRun: { id: RUN, chatId: null, status: "success", summary: "Made the summary.", error: null, startedAt: now - 600, finishedAt: now - 300, trigger: "schedule", title: null },
+  };
+  const theirs = {
+    ...base,
+    id: THEIRS,
+    name: "Kenya verification",
+    prompt: "Make the Kenya figures",
+    cron: "0 12 * * *",
+    enabled: true,
+    pinned: false,
+    team: true,
+    mine: false,
+    email: true,
+    seenRunId: null,
+    lastRun: null,
+  };
+
+  test.beforeEach(async ({ page }) => {
+    await page.route("http://127.0.0.1:8000/**", (route) => route.abort());
+    await page.route("**/api/admin/weather/me", (route) => route.fulfill({ json: { name: "Ama", role: "admin" } }));
+    await page.route("**/api/admin/weather/org", (route) => route.fulfill({ json: { org: null } }));
+    await page.route("**/api/admin/weather/chats?page=*", (route) => route.fulfill({ json: { more: false, pinned: [], chats: [] } }));
+    await page.route("**/api/admin/weather/tasks/options", (route) =>
+      route.fulfill({ json: { sizes: [{ type: "standard", name: "Standard", description: "", needsApproval: false }], tools: [] } }),
+    );
+  });
+
+  async function openWide(page: Page) {
+    await page.goto("/");
+    await page.getByTestId("ask-launcher").click();
+    const panel = page.getByTestId("ask-panel");
+    await panel.getByRole("button", { name: "Make panel wider" }).click();
+    return panel;
+  }
+
+  test("pinned tasks show in the sidebar; a colleague's task is read only", async ({ page }) => {
+    const seen: unknown[] = [];
+    await page.route("**/api/admin/weather/tasks", (route) => route.fulfill({ json: { tasks: [mine, theirs] } }));
+    await page.route(`**/api/admin/weather/tasks/${MINE}`, async (route) => {
+      if (route.request().method() === "POST") {
+        seen.push(route.request().postDataJSON());
+        return route.fulfill({ json: {} });
+      }
+      return route.fulfill({ json: { task: mine, runs: [mine.lastRun] } });
+    });
+    await page.route(`**/api/admin/weather/tasks/${THEIRS}`, (route) => route.fulfill({ json: { task: theirs, runs: [] } }));
+
+    const panel = await openWide(page);
+    // The pinned task is listed under the sidebar's collapsible "Scheduled tasks" section.
+    await expect(panel.getByRole("button", { name: "Scheduled tasks" })).toHaveCount(2);
+    await panel.getByRole("button", { name: "Weekly Ghana rain summary" }).click();
+    await expect(panel.getByText("Every weekday at 07:00 GMT · Private")).toBeVisible();
+    await expect(panel.getByText("Made the summary.")).toBeVisible();
+    await expect(panel.getByRole("button", { name: "Run now" })).toBeVisible();
+    // Opening it marks the finished run as seen.
+    await expect.poll(() => seen).toContainEqual({ action: "seen", runId: RUN });
+
+    await panel.getByRole("button", { name: "← All tasks" }).click();
+    await panel.getByRole("button", { name: /Kenya verification/ }).click();
+    await expect(panel.getByText(/Made by a colleague: read only here/)).toBeVisible();
+    await expect(panel.getByRole("button", { name: "Run now" })).toHaveCount(0);
+    await expect(panel.getByRole("button", { name: "Edit" })).toHaveCount(0);
+  });
+
+  test("a new task has email off and reads its schedule back", async ({ page }) => {
+    let created: Record<string, unknown> | null = null;
+    await page.route("**/api/admin/weather/tasks", async (route) => {
+      if (route.request().method() === "POST") {
+        created = route.request().postDataJSON();
+        return route.fulfill({ status: 201, json: { task: { ...mine, id: THEIRS, name: "Morning check", pinned: false, lastRun: null } } });
+      }
+      return route.fulfill({ json: { tasks: [] } });
+    });
+    await page.route("**/api/admin/weather/tasks/schedule", (route) => {
+      const { schedule } = route.request().postDataJSON() as { schedule: string };
+      return route.fulfill({ json: { cron: schedule.includes("weekday") ? "0 7 * * 1-5" : null } });
+    });
+    await page.route(`**/api/admin/weather/tasks/${THEIRS}`, (route) =>
+      route.fulfill({ json: { task: { ...mine, id: THEIRS, name: "Morning check", lastRun: null }, runs: [] } }),
+    );
+
+    const panel = await openWide(page);
+    await panel.getByRole("button", { name: "Scheduled tasks" }).click();
+    await expect(panel.getByText("No scheduled tasks yet.")).toBeVisible();
+    await panel.getByRole("button", { name: "New task" }).click();
+
+    await expect(panel.getByRole("switch", { name: "Send email" })).toHaveAttribute("aria-checked", "false");
+    await panel.getByRole("switch", { name: "Send email" }).click();
+    await expect(panel.getByText(/each run can send real emails/)).toBeVisible();
+    await panel.getByRole("switch", { name: "Send email" }).click();
+
+    await panel.getByLabel("Name").fill("Morning check");
+    await panel.getByLabel("Prompt").fill("Check the morning rain");
+    await panel.getByLabel("Schedule").fill("nonsense");
+    await expect(panel.getByText(/Not understood/)).toBeVisible();
+    await panel.getByLabel("Schedule").fill("every weekday at 7am");
+    await expect(panel.getByText("Every weekday at 07:00 GMT")).toBeVisible();
+    await panel.getByRole("button", { name: "Create task" }).click();
+
+    await expect(panel.getByRole("heading", { name: /Morning check/ })).toBeVisible();
+    expect(created).toMatchObject({ name: "Morning check", prompt: "Check the morning rain", schedule: "every weekday at 7am", email: false, team: false });
+  });
+});
+
+test("task schedules read as plain English", () => {
+  expect(describeCron("0 7 * * 1-5")).toBe("Every weekday at 07:00 GMT");
+  expect(describeCron("0 12 * * *")).toBe("Every day at 12:00 GMT");
+  expect(describeCron("0 18 * * 1,4")).toBe("Every Monday and Thursday at 18:00 GMT");
+  expect(describeCron("30 */6 * * *")).toBe("Every 6 hours at :30");
+  expect(describeCron("0 6 1 * *")).toBe("Day 1 of every month at 06:00 GMT");
+  expect(describeCron("")).toBe("Runs only when started");
+  expect(describeCron("0 6 * 3 *")).toBe("Cron: 0 6 * 3 *");
 });

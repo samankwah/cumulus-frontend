@@ -328,3 +328,33 @@ export function PushPinIcon(props: IconProps) {
     </Svg>
   );
 }
+
+export function ClockIcon(props: IconProps) {
+  return (
+    <Svg {...props}>
+      <circle cx="12" cy="12" r="8.5" />
+      <path d="M12 7.5V12l3 2" />
+    </Svg>
+  );
+}
+
+export function WorkspaceIcon(props: IconProps) {
+  return (
+    <Svg {...props}>
+      <rect x="4" y="4" width="6.5" height="6.5" rx="1.5" />
+      <rect x="13.5" y="4" width="6.5" height="6.5" rx="1.5" />
+      <rect x="4" y="13.5" width="6.5" height="6.5" rx="1.5" />
+      <path d="M16.75 13.5v6.5M13.5 16.75H20" />
+    </Svg>
+  );
+}
+
+/** A small rain cloud: the marker before each chat title, as in the Weather Skills sidebar. */
+export function ChatCloudIcon(props: IconProps) {
+  return (
+    <Svg {...props}>
+      <path d="M7.5 14.5h9a3.8 3.8 0 0 0 .4-7.58A5.2 5.2 0 0 0 6.9 8.2 3.2 3.2 0 0 0 7.5 14.5Z" />
+      <path d="m8.5 17.5-1 2M12.5 17.5l-1 2M16.5 17.5l-1 2" />
+    </Svg>
+  );
+}

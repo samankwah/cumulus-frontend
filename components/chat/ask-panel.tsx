@@ -9,6 +9,8 @@ import type { useWeatherChat } from "@/lib/chat/use-weather-chat";
 import { AssistantReply, formatDuration, UserBubble } from "./chat-message";
 import ChatSidebar from "./chat-sidebar";
 import { useWeatherAdmin } from "./sidebar-account";
+import TaskView, { type TaskViewState } from "./task-view";
+import { useWeatherTasks } from "./use-weather-tasks";
 import Composer, { loadSettings } from "./composer";
 import { ArrowDownIcon, CloseIcon, CollapseIcon, ExpandIcon, NewChatIcon, SidebarIcon, WarningIcon } from "./icons";
 
@@ -68,6 +70,19 @@ export default function AskPanel({
   // Only asked once the wide panel opens: a signed-in Cumulus admin also sees the account's chats.
   const admin = useWeatherAdmin(showSide);
   // The history column starts open where there's room for it beside the conversation.
+  // Scheduled tasks (signed-in admins, wide panel) take the conversation's place when open.
+  const tasks = useWeatherTasks(!!admin && showSide);
+  const [taskView, setTaskView] = useState<TaskViewState | null>(null);
+  const showTasks = !!taskView && !!admin && showSide;
+  const newChat = () => {
+    setTaskView(null);
+    reset();
+  };
+  const openRemote = async (id: string) => {
+    const ok = await chat.openRemote(id);
+    if (ok) setTaskView(null);
+    return ok;
+  };
   const [sideOpen, setSideOpen] = useState(() => typeof window === "undefined" || window.innerWidth >= 1200);
   const [draft, setDraft] = useState("");
   const [useContext, setUseContext] = useState(true);
@@ -245,11 +260,17 @@ export default function AskPanel({
         <ChatSidebar
           history={chat.history}
           currentId={chat.chatId}
-          onNew={reset}
-          onOpen={chat.open}
+          onNew={newChat}
+          onOpen={(id) => {
+            setTaskView(null);
+            chat.open(id);
+          }}
           onRemove={chat.remove}
           admin={admin}
-          onOpenRemote={chat.openRemote}
+          onOpenRemote={openRemote}
+          tasks={admin ? tasks : null}
+          taskView={showTasks ? taskView : null}
+          onTaskView={setTaskView}
         />
       ) : null}
       <div className="ask-main">
@@ -268,8 +289,8 @@ export default function AskPanel({
           ) : null}
           <h2 className="ask-title">Weather Skill</h2>
           <div className="ask-header-actions">
-            {!empty ? (
-              <button type="button" className="ask-icon-btn" onClick={reset} aria-label="New conversation" title="New conversation">
+            {!empty || showTasks ? (
+              <button type="button" className="ask-icon-btn" onClick={newChat} aria-label="New conversation" title="New conversation">
                 <NewChatIcon size={17} />
               </button>
             ) : null}
@@ -290,124 +311,130 @@ export default function AskPanel({
           </div>
         </header>
 
-        <div className="ask-scroll" ref={scrollRef} onScroll={onScroll}>
-          {empty ? (
-            <div className="ask-empty">
-              <h3>{area ? `What would you like to know about ${area}?` : "Ask about rain anywhere in Ghana"}</h3>
-              <ul className="ask-suggestions" aria-label="Suggested questions">
-                {suggestions.map((suggestion) => (
-                  <li key={suggestion}>
-                    <button type="button" onClick={() => void submit(suggestion)} disabled={blocked}>
-                      {suggestion}
-                    </button>
-                  </li>
-                ))}
-              </ul>
-            </div>
-          ) : (
-            <div className="ask-log" ref={logRef} role="log" aria-live="off" aria-label="Conversation">
-              {messages.map((message, index) =>
-                message.role === "user" ? (
-                  <UserBubble
-                  key={message.id}
-                  text={message.text}
-                  files={message.files}
-                  onEdit={!working && !blocked ? submitEdit(message.id, message.files) : undefined}
-                />
-                ) : (
-                  <AssistantReply
-                    key={message.id}
-                    message={message}
-                    token={chat.token}
-                    isLast={index === messages.length - 1}
-                    startedAt={index === messages.length - 1 ? startedAt : null}
-                    onRetry={!working && !blocked ? retry : undefined}
-                    rating={chat.ratings[message.id]}
-                    onRate={chat.token && !message.id.startsWith("local-") ? (value) => chat.rate(message.id, value) : undefined}
-                  />
-                ),
-              )}
-            </div>
-          )}
-
-          {notice ? (
-            <div className={`ask-notice ask-notice-${notice.code}`} role="alert">
-              <WarningIcon size={16} />
-              <div>
-                <p>
-                  {notice.message}
-                  {blocked ? ` You can ask again in ${formatDuration(waitSeconds)}.` : ""}
-                </p>
-                <div className="ask-notice-actions">
-                  {canResume ? (
-                    <button type="button" onClick={resume}>
-                      Reconnect
-                    </button>
-                  ) : null}
-                  {notice.code === "expired" ? (
-                    <button type="button" onClick={reset}>
-                      Start a new conversation
-                    </button>
-                  ) : null}
-                  <button type="button" className="is-quiet" onClick={dismissNotice}>
-                    Dismiss
-                  </button>
+        {showTasks && admin && taskView ? (
+          <TaskView view={taskView} setView={setTaskView} admin={admin} store={tasks} onOpenChat={openRemote} />
+        ) : (
+          <>
+            <div className="ask-scroll" ref={scrollRef} onScroll={onScroll}>
+              {empty ? (
+                <div className="ask-empty">
+                  <h3>{area ? `What would you like to know about ${area}?` : "Ask about rain anywhere in Ghana"}</h3>
+                  <ul className="ask-suggestions" aria-label="Suggested questions">
+                    {suggestions.map((suggestion) => (
+                      <li key={suggestion}>
+                        <button type="button" onClick={() => void submit(suggestion)} disabled={blocked}>
+                          {suggestion}
+                        </button>
+                      </li>
+                    ))}
+                  </ul>
                 </div>
-              </div>
+              ) : (
+                <div className="ask-log" ref={logRef} role="log" aria-live="off" aria-label="Conversation">
+                  {messages.map((message, index) =>
+                    message.role === "user" ? (
+                      <UserBubble
+                      key={message.id}
+                      text={message.text}
+                      files={message.files}
+                      onEdit={!working && !blocked ? submitEdit(message.id, message.files) : undefined}
+                    />
+                    ) : (
+                      <AssistantReply
+                        key={message.id}
+                        message={message}
+                        token={chat.token}
+                        isLast={index === messages.length - 1}
+                        startedAt={index === messages.length - 1 ? startedAt : null}
+                        onRetry={!working && !blocked ? retry : undefined}
+                        rating={chat.ratings[message.id]}
+                        onRate={chat.token && !message.id.startsWith("local-") ? (value) => chat.rate(message.id, value) : undefined}
+                      />
+                    ),
+                  )}
+                </div>
+              )}
+
+              {notice ? (
+                <div className={`ask-notice ask-notice-${notice.code}`} role="alert">
+                  <WarningIcon size={16} />
+                  <div>
+                    <p>
+                      {notice.message}
+                      {blocked ? ` You can ask again in ${formatDuration(waitSeconds)}.` : ""}
+                    </p>
+                    <div className="ask-notice-actions">
+                      {canResume ? (
+                        <button type="button" onClick={resume}>
+                          Reconnect
+                        </button>
+                      ) : null}
+                      {notice.code === "expired" ? (
+                        <button type="button" onClick={reset}>
+                          Start a new conversation
+                        </button>
+                      ) : null}
+                      <button type="button" className="is-quiet" onClick={dismissNotice}>
+                        Dismiss
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              ) : null}
+              {!empty && spacer > 0 ? <div className="ask-spacer" style={{ height: spacer }} aria-hidden="true" /> : null}
             </div>
-          ) : null}
-          {!empty && spacer > 0 ? <div className="ask-spacer" style={{ height: spacer }} aria-hidden="true" /> : null}
-        </div>
 
-        {!atBottom && !empty ? (
-          <button
-            type="button"
-            className="ask-jump"
-            onClick={() => {
-              setAtBottom(true);
-              scrollToBottom(true);
-            }}
-            aria-label="Scroll to latest"
-          >
-            <ArrowDownIcon size={16} />
-          </button>
-        ) : null}
+            {!atBottom && !empty ? (
+              <button
+                type="button"
+                className="ask-jump"
+                onClick={() => {
+                  setAtBottom(true);
+                  scrollToBottom(true);
+                }}
+                aria-label="Scroll to latest"
+              >
+                <ArrowDownIcon size={16} />
+              </button>
+            ) : null}
 
-        <footer className="ask-footer">
-          <Composer
-            draft={draft}
-            setDraft={setDraft}
-            inputRef={inputRef}
-            placeholder={
-              readOnlyOwner
-                ? `${readOnlyOwner}'s team chat: read only here. Start a new chat to ask.`
-                : working
-                  ? "Working on it…"
-                  : area
-                    ? `Ask about ${area}…`
-                    : "Ask about rainfall in Ghana…"
-            }
-            working={working}
-            blocked={blocked}
-            onSend={submit}
-            onStop={() => void stop()}
-            upload={upload}
-            contextLabel={context && contextLabel && useContext ? contextLabel : null}
-            onRemoveContext={() => setUseContext(false)}
-          />
-          <p className="ask-disclaimer">
-            {remaining <= 200 ? <span className={remaining <= 0 ? "is-over" : ""}>{remaining} characters left · </span> : null}
-            AI answers can be wrong. Check official{" "}
-            <a href="https://www.meteo.gov.gh" target="_blank" rel="noopener noreferrer">
-              GMet
-            </a>{" "}
-            forecasts. Powered by{" "}
-            <a href="https://weather-skills.org" target="_blank" rel="noopener noreferrer">
-              Weather Skills
-            </a>
-            .
-          </p>
-        </footer>
+            <footer className="ask-footer">
+              <Composer
+                draft={draft}
+                setDraft={setDraft}
+                inputRef={inputRef}
+                placeholder={
+                  readOnlyOwner
+                    ? `${readOnlyOwner}'s team chat: read only here. Start a new chat to ask.`
+                    : working
+                      ? "Working on it…"
+                      : area
+                        ? `Ask about ${area}…`
+                        : "Ask about rainfall in Ghana…"
+                }
+                working={working}
+                blocked={blocked}
+                onSend={submit}
+                onStop={() => void stop()}
+                upload={upload}
+                contextLabel={context && contextLabel && useContext ? contextLabel : null}
+                onRemoveContext={() => setUseContext(false)}
+              />
+              <p className="ask-disclaimer">
+                {remaining <= 200 ? <span className={remaining <= 0 ? "is-over" : ""}>{remaining} characters left · </span> : null}
+                AI answers can be wrong. Check official{" "}
+                <a href="https://www.meteo.gov.gh" target="_blank" rel="noopener noreferrer">
+                  GMet
+                </a>{" "}
+                forecasts. Powered by{" "}
+                <a href="https://weather-skills.org" target="_blank" rel="noopener noreferrer">
+                  Weather Skills
+                </a>
+                .
+              </p>
+            </footer>
+          </>
+        )}
       </div>
 
       <div className="ask-sr" role="status" aria-live="polite" aria-atomic="true">

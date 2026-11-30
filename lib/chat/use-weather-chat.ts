@@ -2,7 +2,16 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 
-import type { AssistantSnapshot, ChatContext, ChatErrorCode, ChatMessage, ChatStreamEvent } from "./types";
+import { loadHistory, newChatId, removeHistory, titleFor, upsertHistory, type HistoryEntry, type Rating } from "./history";
+import type {
+  AssistantSnapshot,
+  ChatAttachment,
+  ChatContext,
+  ChatErrorCode,
+  ChatMessage,
+  ChatOptions,
+  ChatStreamEvent,
+} from "./types";
 
 /**
  * Conversation state for the "Ask" panel: sends questions to /api/chat, follows the streamed
@@ -19,7 +28,7 @@ export type ChatNotice = {
   retryAt?: number;
 };
 
-type Stored = { v: 1; token: string | null; messages: ChatMessage[] };
+type Stored = { v: 1; token: string | null; messages: ChatMessage[]; id?: string; ratings?: Record<string, Rating> };
 
 const STORAGE_KEY = "cumulus-chat";
 const MAX_REATTACH = 6;
@@ -102,6 +111,9 @@ export function useWeatherChat() {
   const [notice, setNotice] = useState<ChatNotice | null>(null);
   const [startedAt, setStartedAt] = useState<number | null>(null);
   const [restored, setRestored] = useState(false);
+  const [chatId, setChatId] = useState<string>("");
+  const [ratings, setRatings] = useState<Record<string, Rating>>({});
+  const [history, setHistory] = useState<HistoryEntry[]>([]);
 
   const abortRef = useRef<AbortController | null>(null);
   const tokenRef = useRef<string | null>(null);
@@ -112,8 +124,17 @@ export function useWeatherChat() {
   // Persist after every change once the stored conversation has been read.
   useEffect(() => {
     if (!restored) return;
-    save(messages.length || token ? { v: 1, token, messages } : null);
-  }, [messages, token, restored]);
+    save(messages.length || token ? { v: 1, token, messages, id: chatId, ratings } : null);
+  }, [messages, token, restored, chatId, ratings]);
+
+  // Copy the conversation into the browser's chat history (not on every streamed word).
+  useEffect(() => {
+    if (!restored || !chatId || !messages.some((message) => message.role === "user")) return;
+    const timer = window.setTimeout(() => {
+      setHistory(upsertHistory({ id: chatId, title: titleFor(messages), token, messages, ratings, updatedAt: Date.now() }));
+    }, phase === "working" ? 1500 : 0);
+    return () => window.clearTimeout(timer);
+  }, [messages, token, restored, chatId, ratings, phase]);
 
   const applySnapshot = useCallback((snapshot: AssistantSnapshot) => {
     setMessages((current) => {
@@ -224,7 +245,10 @@ export function useWeatherChat() {
   // Restore the tab's conversation; resume a reply that was still being worked on.
   useEffect(() => {
     const stored = load();
+    setHistory(loadHistory());
+    setChatId(stored?.id ?? newChatId());
     if (stored) {
+      setRatings(stored.ratings ?? {});
       setToken(stored.token);
       tokenRef.current = stored.token;
       setMessages(stored.messages);
@@ -241,9 +265,15 @@ export function useWeatherChat() {
   }, []);
 
   const send = useCallback(
-    async (text: string, context?: ChatContext) => {
+    /** `editOf`: the id of an earlier question this one replaces, with everything after it. */
+    async (text: string, context?: ChatContext, options?: ChatOptions, editOf?: string) => {
       const question = text.trim();
       if (!question || abortRef.current) return;
+      const before = messagesRef.current;
+      const editIndex = editOf ? before.findIndex((message) => message.id === editOf && message.role === "user") : -1;
+      if (editOf && editIndex === -1) return;
+      // Only questions Weather Skills holds can branch there; a local one is simply asked again.
+      const upstreamEdit = editIndex !== -1 && !editOf!.startsWith("local-") ? editOf : undefined;
       const controller = new AbortController();
       abortRef.current = controller;
       const pendingUserId = `local-${Date.now()}`;
@@ -251,21 +281,34 @@ export function useWeatherChat() {
       setNotice(null);
       setPhase("working");
       setStartedAt(since);
-      setMessages((current) => [...current, { role: "user", id: pendingUserId, text: question }]);
+      const files = options?.files ?? [];
+      const pending: ChatMessage = { role: "user", id: pendingUserId, text: question, ...(files.length ? { files } : {}) };
+      setMessages((current) => [...(editIndex === -1 ? current : current.slice(0, editIndex)), pending]);
+      /** Takes the question back off the screen when it didn't go (an edit puts the old turns back). */
+      const rollback = () =>
+        setMessages((current) => (editIndex === -1 ? current.filter((message) => message.id !== pendingUserId) : before));
 
       let response: Response;
       try {
         response = await fetch("/api/chat", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ token: tokenRef.current, message: question, context }),
+          body: JSON.stringify({
+            token: tokenRef.current,
+            message: question,
+            context,
+            ...(upstreamEdit ? { editOf: upstreamEdit } : {}),
+            ...(options
+              ? { toolIds: options.toolIds, webSearch: options.webSearch, fileReading: options.fileReading, files }
+              : {}),
+          }),
           signal: controller.signal,
           cache: "no-store",
         });
       } catch {
         abortRef.current = null;
         if (controller.signal.aborted) return;
-        setMessages((current) => current.filter((message) => message.id !== pendingUserId));
+        rollback();
         setNotice({ code: "network", message: "You seem to be offline. Check your connection and try again." });
         setPhase("error");
         setStartedAt(null);
@@ -275,7 +318,7 @@ export function useWeatherChat() {
       if (!response.ok) {
         abortRef.current = null;
         const failure = await errorFromResponse(response);
-        setMessages((current) => current.filter((message) => message.id !== pendingUserId));
+        rollback();
         if (failure.code === "expired") {
           setToken(null);
           tokenRef.current = null;
@@ -348,7 +391,7 @@ export function useWeatherChat() {
       if (!assistantId) {
         reader.releaseLock();
         abortRef.current = null;
-        setMessages((current) => current.filter((message) => message.id !== pendingUserId));
+        rollback();
         if (failed?.code === "expired") {
           setToken(null);
           tokenRef.current = null;
@@ -377,6 +420,37 @@ export function useWeatherChat() {
       return undefined;
     },
     [follow],
+  );
+
+  /**
+   * Copies a file into the conversation's workspace (starting the conversation if needed) so the
+   * next question can use it.
+   */
+  const upload = useCallback(
+    async (file: File): Promise<{ ok: true; file: ChatAttachment } | { ok: false; message: string }> => {
+      const form = new FormData();
+      form.append("file", file);
+      if (tokenRef.current) form.append("token", tokenRef.current);
+      let response: Response;
+      try {
+        response = await fetch("/api/chat/upload", { method: "POST", body: form, cache: "no-store" });
+      } catch {
+        return { ok: false, message: "You seem to be offline. Check your connection and try again." };
+      }
+      if (!response.ok) {
+        const failure = await errorFromResponse(response);
+        if (failure.code === "expired") {
+          setToken(null);
+          tokenRef.current = null;
+        }
+        return { ok: false, message: failure.message };
+      }
+      const result = (await response.json()) as { token: string; file: ChatAttachment };
+      setToken(result.token);
+      tokenRef.current = result.token;
+      return { ok: true, file: result.file };
+    },
+    [],
   );
 
   /** Stops the current reply here and upstream, keeping what was already written. */
@@ -421,10 +495,70 @@ export function useWeatherChat() {
     setMessages([]);
     setToken(null);
     tokenRef.current = null;
+    setRatings({});
+    setChatId(newChatId());
     setNotice(null);
     setPhase("idle");
     setStartedAt(null);
   }, [stop]);
+
+  /** Opens a past conversation from this browser's history. */
+  const open = useCallback(
+    (id: string) => {
+      const entry = loadHistory().find((chat) => chat.id === id);
+      if (!entry) return;
+      if (abortRef.current) void stop();
+      // A reply that was cut off when the chat was left can't be picked up again from here.
+      const list = entry.messages.map((message) =>
+        message.role === "assistant" && !message.done ? { ...message, done: true, stopped: true, status: null } : message,
+      );
+      setMessages(list);
+      setToken(entry.token);
+      tokenRef.current = entry.token;
+      setRatings(entry.ratings ?? {});
+      setChatId(entry.id);
+      setNotice(null);
+      setPhase("idle");
+      setStartedAt(null);
+    },
+    [stop],
+  );
+
+  /** Forgets a past conversation in this browser (the copy in Weather Skills stays). */
+  const remove = useCallback(
+    (id: string) => {
+      setHistory(removeHistory(id));
+      if (id === chatId) reset();
+    },
+    [chatId, reset],
+  );
+
+  /** Thumbs up or down on a reply; resolves false when it couldn't be sent. */
+  const rate = useCallback(async (messageId: string, rating: Rating): Promise<boolean> => {
+    const currentToken = tokenRef.current;
+    if (!currentToken) return false;
+    let previous: Rating | undefined;
+    setRatings((current) => {
+      previous = current[messageId];
+      return { ...current, [messageId]: rating };
+    });
+    const ok = await fetch("/api/chat/feedback", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ token: currentToken, message: messageId, rating }),
+    })
+      .then((response) => response.ok)
+      .catch(() => false);
+    if (!ok) {
+      setRatings((current) => {
+        const next = { ...current };
+        if (previous) next[messageId] = previous;
+        else delete next[messageId];
+        return next;
+      });
+    }
+    return ok;
+  }, []);
 
   const dismissNotice = useCallback(() => {
     setNotice(null);
@@ -438,5 +572,25 @@ export function useWeatherChat() {
       return last?.role === "assistant" && !last.done;
     })();
 
-  return { messages, token, phase, notice, startedAt, restored, send, stop, reset, resume, canResume, dismissNotice };
+  return {
+    messages,
+    token,
+    phase,
+    notice,
+    startedAt,
+    restored,
+    send,
+    upload,
+    stop,
+    reset,
+    resume,
+    canResume,
+    dismissNotice,
+    chatId,
+    history,
+    open,
+    remove,
+    ratings,
+    rate,
+  };
 }

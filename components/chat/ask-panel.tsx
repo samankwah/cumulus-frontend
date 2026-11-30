@@ -22,7 +22,9 @@ export type AskPanelProps = {
   context: ChatContext | null;
   contextLabel: string | null;
   expanded: boolean;
-  onToggleExpanded: () => void;
+  /** Fills the whole window, like chat.weather-skills.org. */
+  full: boolean;
+  onToggleFull: () => void;
   onClose: () => void;
   /** Text to put in the box when the panel opens (from "Ask about this district"). */
   prefill: { text: string; nonce: number } | null;
@@ -57,7 +59,8 @@ export default function AskPanel({
   context,
   contextLabel,
   expanded,
-  onToggleExpanded,
+  full,
+  onToggleFull,
   onClose,
   prefill,
   isSheet,
@@ -239,7 +242,7 @@ export default function AskPanel({
 
   return (
     <section
-      className={`ask-panel${expanded ? " is-expanded" : ""}${isSheet ? " is-sheet" : ""}${showSide && sideOpen ? " has-side" : ""}`}
+      className={`ask-panel${expanded ? " is-expanded" : ""}${full && !isSheet ? " is-full" : ""}${isSheet ? " is-sheet" : ""}${showSide && sideOpen ? " has-side" : ""}`}
       role={isSheet ? "dialog" : "complementary"}
       aria-modal={isSheet ? true : undefined}
       aria-label="Weather Skill"
@@ -298,11 +301,11 @@ export default function AskPanel({
               <button
                 type="button"
                 className="ask-icon-btn"
-                onClick={onToggleExpanded}
-                aria-label={expanded ? "Make panel narrower" : "Make panel wider"}
-                title={expanded ? "Narrower" : "Wider"}
+                onClick={onToggleFull}
+                aria-label={full ? "Exit full screen" : "Open full screen"}
+                title={full ? "Exit full screen" : "Full screen"}
               >
-                {expanded ? <CollapseIcon size={16} /> : <ExpandIcon size={16} />}
+                {full ? <CollapseIcon size={16} /> : <ExpandIcon size={16} />}
               </button>
             ) : null}
             <button type="button" className="ask-icon-btn" onClick={onClose} aria-label="Close" title="Close (Esc)">

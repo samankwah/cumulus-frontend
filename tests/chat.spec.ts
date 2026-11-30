@@ -409,9 +409,27 @@ test.describe("Weather Skill account sidebar", () => {
     await page.goto("/");
     await page.getByTestId("ask-launcher").click();
     const panel = page.getByTestId("ask-panel");
-    await panel.getByRole("button", { name: "Make panel wider" }).click();
     return panel;
   }
+
+  test("the panel opens wide with the chats sidebar, and expands to fill the window", async ({ page }) => {
+    await page.route("**/api/admin/weather/me", (route) => route.fulfill({ status: 401, json: { error: "Please sign in" } }));
+    await page.goto("/");
+    await page.getByTestId("ask-launcher").click();
+    // Never a narrow panel first: whatever shows on the first frame is already the wide size.
+    const first = await page.locator(".ask-panel").first().evaluate((node) => node.getBoundingClientRect().width);
+    expect(first).toBeGreaterThan(900);
+    const panel = page.getByTestId("ask-panel");
+    await expect(panel).toHaveClass(/is-expanded/);
+    await expect(panel.getByRole("navigation", { name: "Your chats" })).toBeVisible();
+    await panel.getByRole("button", { name: "Open full screen" }).click();
+    await expect(panel).toHaveClass(/is-full/);
+    const box = await panel.boundingBox();
+    const viewport = page.viewportSize()!;
+    expect(Math.round(box!.width)).toBe(viewport.width);
+    await panel.getByRole("button", { name: "Exit full screen" }).click();
+    await expect(panel).not.toHaveClass(/is-full/);
+  });
 
   test("signed-out visitors see only this browser's chats", async ({ page }) => {
     await page.route("**/api/admin/weather/me", (route) => route.fulfill({ status: 401, json: { error: "Please sign in" } }));
@@ -527,7 +545,6 @@ test.describe("Weather Skill scheduled tasks", () => {
     await page.goto("/");
     await page.getByTestId("ask-launcher").click();
     const panel = page.getByTestId("ask-panel");
-    await panel.getByRole("button", { name: "Make panel wider" }).click();
     return panel;
   }
 

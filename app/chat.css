@@ -1367,16 +1367,6 @@
   font-weight: 600;
 }
 
-/* Drawer entry point -------------------------------------------------------------------------- */
-
-.ss-ask-link {
-  width: 100%;
-  font: inherit;
-  font-weight: 600;
-  text-align: left;
-  cursor: pointer;
-}
-
 /* Wide panel: chat.weather-skills.org layout -------------------------------------------------
  * A history column on the left, the conversation in a centred reading column, the agent's
  * avatar and name over each reply. The narrow panel and the phone sheet keep their own look. */
@@ -2781,5 +2771,45 @@
 @media (min-width: 861px) and (prefers-reduced-motion: reduce) {
   .ask-side-chevron {
     transition: none;
+  }
+}
+
+/* Full screen (expand button): the panel fills the window like chat.weather-skills.org — sidebar at
+   the left edge, conversation in a wide centred column. Above the map's controls, below the lightbox. */
+
+@media (min-width: 861px) {
+  .ask-panel.is-full {
+    position: fixed;
+    inset: 0;
+    z-index: 1100;
+    width: auto;
+    max-width: none;
+    height: auto;
+    border: 0;
+    border-radius: 0;
+    box-shadow: none;
+    animation: none;
+    transition: none;
+  }
+
+  .ask-panel.is-full .ask-side {
+    flex-basis: 260px;
+    max-width: 260px;
+  }
+
+  .ask-panel.is-full .ask-scroll {
+    padding: 8px 40px 16px;
+  }
+
+  .ask-panel.is-full .ask-log,
+  .ask-panel.is-full .ask-empty,
+  .ask-panel.is-full .ask-notice,
+  .ask-panel.is-full .ask-footer > *,
+  .ask-panel.is-full .ask-task-page {
+    max-width: 920px;
+  }
+
+  .ask-panel.is-full .ask-footer {
+    padding-inline: 40px;
   }
 }

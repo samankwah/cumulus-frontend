@@ -4,8 +4,10 @@ import { useEffect, useMemo, useRef, useState } from "react";
 
 import { groupLabel, type HistoryEntry } from "@/lib/chat/history";
 
-import { MoreIcon, NewChatIcon, SearchIcon, TrashIcon } from "./icons";
+import { AssistantMark, MoreIcon, NewChatIcon, SearchIcon, TrashIcon } from "./icons";
 import SidebarAccount, { type WeatherAdmin } from "./sidebar-account";
+import type { TaskViewState } from "./task-view";
+import type { WeatherTasks } from "./use-weather-tasks";
 
 /** The wide panel's left column: new chat, search and this browser's past conversations. */
 export default function ChatSidebar({
@@ -16,6 +18,9 @@ export default function ChatSidebar({
   onRemove,
   admin,
   onOpenRemote,
+  tasks,
+  taskView,
+  onTaskView,
 }: {
   history: HistoryEntry[];
   currentId: string;
@@ -25,6 +30,10 @@ export default function ChatSidebar({
   /** A signed-in Cumulus admin sees the Weather Skills account's chats instead of this browser's. */
   admin: WeatherAdmin | null;
   onOpenRemote: (id: string) => Promise<boolean>;
+  tasks: WeatherTasks | null;
+  /** The scheduled-tasks view open in the main column, if any. */
+  taskView: TaskViewState | null;
+  onTaskView: (view: TaskViewState | null) => void;
 }) {
   const [query, setQuery] = useState("");
   const [menuFor, setMenuFor] = useState<string | null>(null);
@@ -66,26 +75,50 @@ export default function ChatSidebar({
     return out;
   }, [history, query]);
 
+  const searchBox = (
+    <label className="ask-side-search">
+      <SearchIcon size={16} />
+      <input
+        type="search"
+        value={query}
+        onChange={(event) => setQuery(event.target.value)}
+        placeholder="Search"
+        aria-label="Search your chats"
+      />
+    </label>
+  );
+
+  if (admin) {
+    // Signed-in Cumulus admins: the Weather Skills account's sidebar, laid out as on chat.weather-skills.org.
+    return (
+      <nav className="ask-side is-account" aria-label="Your chats">
+        <button type="button" className="ask-side-new" onClick={onNew}>
+          <AssistantMark size={19} />
+          <span>New weather chat</span>
+          <NewChatIcon size={17} className="ask-side-new-edit" />
+        </button>
+        <SidebarAccount
+          admin={admin}
+          query={query}
+          currentId={taskView ? "" : currentId}
+          onOpen={onOpenRemote}
+          onDeletedCurrent={onNew}
+          tasks={tasks}
+          taskView={taskView}
+          onTaskView={onTaskView}
+          search={searchBox}
+        />
+      </nav>
+    );
+  }
+
   return (
     <nav className="ask-side" aria-label="Your chats">
       <button type="button" className="ask-side-new" onClick={onNew}>
         <NewChatIcon size={17} />
-        <span>{admin ? "New weather chat" : "New chat"}</span>
+        <span>New chat</span>
       </button>
-      <label className="ask-side-search">
-        <SearchIcon size={16} />
-        <input
-          type="search"
-          value={query}
-          onChange={(event) => setQuery(event.target.value)}
-          placeholder="Search"
-          aria-label="Search your chats"
-        />
-      </label>
-
-      {admin ? (
-        <SidebarAccount admin={admin} query={query} currentId={currentId} onOpen={onOpenRemote} onDeletedCurrent={onNew} />
-      ) : (
+      {searchBox}
         <>
       <div className="ask-side-list">
         {groups.length === 0 ? (
@@ -154,7 +187,6 @@ export default function ChatSidebar({
       </div>
       <p className="ask-side-note">Chats are kept in this browser only.</p>
         </>
-      )}
     </nav>
   );
 }

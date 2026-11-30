@@ -23,7 +23,7 @@ function orgHeader(config: ChatConfig): Record<string, string> {
   return config.organizationId ? { "X-Organization-Id": config.organizationId } : {};
 }
 
-async function call<T>(config: ChatConfig, path: string, init: RequestInit & { timeoutMs?: number } = {}): Promise<T> {
+export async function call<T>(config: ChatConfig, path: string, init: RequestInit & { timeoutMs?: number } = {}): Promise<T> {
   const { timeoutMs = 20_000, ...rest } = init;
   const response = await fetch(`${config.baseUrl}${path}`, {
     ...rest,
@@ -60,6 +60,7 @@ export type UpstreamMessage = {
 export type UpstreamChat = {
   id: string;
   title: string;
+  user_id?: string;
   meta?: { revision?: number };
   chat: {
     history: { messages: Record<string, UpstreamMessage>; currentId: string | null };

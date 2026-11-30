@@ -8,6 +8,7 @@ import type { useWeatherChat } from "@/lib/chat/use-weather-chat";
 
 import { AssistantReply, formatDuration, UserBubble } from "./chat-message";
 import ChatSidebar from "./chat-sidebar";
+import { useWeatherAdmin } from "./sidebar-account";
 import Composer, { loadSettings } from "./composer";
 import { ArrowDownIcon, CloseIcon, CollapseIcon, ExpandIcon, NewChatIcon, SidebarIcon, WarningIcon } from "./icons";
 
@@ -64,6 +65,8 @@ export default function AskPanel({
 }: AskPanelProps) {
   const { messages, phase, notice, startedAt, send, upload, stop, reset, resume, canResume, dismissNotice } = chat;
   const showSide = expanded && !isSheet;
+  // Only asked once the wide panel opens: a signed-in Cumulus admin also sees the account's chats.
+  const admin = useWeatherAdmin(showSide);
   // The history column starts open where there's room for it beside the conversation.
   const [sideOpen, setSideOpen] = useState(() => typeof window === "undefined" || window.innerWidth >= 1200);
   const [draft, setDraft] = useState("");
@@ -181,7 +184,9 @@ export default function AskPanel({
     return () => window.clearInterval(id);
   }, [notice?.retryAt]);
   const waitSeconds = notice?.retryAt ? Math.max(0, Math.ceil((notice.retryAt - now) / 1000)) : 0;
-  const blocked = waitSeconds > 0;
+  // A colleague's team chat opened from the account sidebar is read-only here.
+  const readOnlyOwner = chat.readOnlyOwner;
+  const blocked = waitSeconds > 0 || !!readOnlyOwner;
 
   const area = context?.areaName ?? null;
   const suggestions = useMemo(() => suggestionsFor(area), [area]);
@@ -237,7 +242,15 @@ export default function AskPanel({
         </div>
       ) : null}
       {showSide && sideOpen ? (
-        <ChatSidebar history={chat.history} currentId={chat.chatId} onNew={reset} onOpen={chat.open} onRemove={chat.remove} />
+        <ChatSidebar
+          history={chat.history}
+          currentId={chat.chatId}
+          onNew={reset}
+          onOpen={chat.open}
+          onRemove={chat.remove}
+          admin={admin}
+          onOpenRemote={chat.openRemote}
+        />
       ) : null}
       <div className="ask-main">
         <header className="ask-header" onPointerDown={isSheet ? onSheetDragStart : undefined}>
@@ -308,7 +321,7 @@ export default function AskPanel({
                     token={chat.token}
                     isLast={index === messages.length - 1}
                     startedAt={index === messages.length - 1 ? startedAt : null}
-                    onRetry={!working ? retry : undefined}
+                    onRetry={!working && !blocked ? retry : undefined}
                     rating={chat.ratings[message.id]}
                     onRate={chat.token && !message.id.startsWith("local-") ? (value) => chat.rate(message.id, value) : undefined}
                   />
@@ -365,7 +378,15 @@ export default function AskPanel({
             draft={draft}
             setDraft={setDraft}
             inputRef={inputRef}
-            placeholder={working ? "Working on it…" : area ? `Ask about ${area}…` : "Ask about rainfall in Ghana…"}
+            placeholder={
+              readOnlyOwner
+                ? `${readOnlyOwner}'s team chat: read only here. Start a new chat to ask.`
+                : working
+                  ? "Working on it…"
+                  : area
+                    ? `Ask about ${area}…`
+                    : "Ask about rainfall in Ghana…"
+            }
             working={working}
             blocked={blocked}
             onSend={submit}

@@ -9,11 +9,14 @@ import { useWeatherChat } from "@/lib/chat/use-weather-chat";
 
 import { AssistantMark } from "./icons";
 
-// The panel (markdown renderer and all) loads on first open, so the map's first load is unchanged.
-const AskPanel = dynamic(() => import("./ask-panel"), {
+// The panel (markdown renderer and all) is a separate chunk, so the map's first load is unchanged.
+// It is fetched once the page is idle, or when the pointer reaches the button, so opening it is
+// instant; if it's still loading, the placeholder already has the panel's wide size.
+const loadPanel = () => import("./ask-panel");
+const AskPanel = dynamic(loadPanel, {
   ssr: false,
   loading: () => (
-    <section className="ask-panel is-loading" aria-label="Weather Skill" aria-busy="true">
+    <section className="ask-panel is-expanded is-loading" aria-label="Weather Skill" aria-busy="true">
       <span className="ask-spinner" aria-hidden="true" />
     </section>
   ),
@@ -121,13 +124,17 @@ export function AskAssistant({
 }) {
   const chat = useWeatherChat();
   const isSheet = useIsSheet();
-  const [expanded, setExpanded] = useState(false);
+  // The panel opens wide, with the chats sidebar; the expand button fills the window like chat.weather-skills.org.
+  const [full, setFull] = useState(false);
   const [prefill, setPrefill] = useState<{ text: string; nonce: number } | null>(null);
   const [sheetOffset, setSheetOffset] = useState(0);
   const launcherRef = useRef<HTMLButtonElement>(null);
   const wasOpen = useRef(open);
 
-  const close = useCallback(() => onOpenChange(false), [onOpenChange]);
+  const close = useCallback(() => {
+    setFull(false);
+    onOpenChange(false);
+  }, [onOpenChange]);
 
   // Focus returns to the launcher when the panel closes.
   useEffect(() => {
@@ -212,6 +219,14 @@ export function AskAssistant({
     [close],
   );
 
+  // Fetch the panel's code in the background once the map has settled.
+  useEffect(() => {
+    const idle = window.requestIdleCallback ?? ((callback: () => void) => window.setTimeout(callback, 1500));
+    const cancel = window.cancelIdleCallback ?? window.clearTimeout;
+    const id = idle(() => void loadPanel().catch(() => undefined), { timeout: 4000 });
+    return () => cancel(id);
+  }, []);
+
   const working = chat.phase === "working";
   const anchor = useLauncherAnchor(!open);
 
@@ -223,6 +238,8 @@ export function AskAssistant({
           type="button"
           className={`ask-launcher${working ? " is-working" : ""}`}
           onClick={() => onOpenChange(true)}
+          onPointerEnter={() => void loadPanel().catch(() => undefined)}
+          onFocus={() => void loadPanel().catch(() => undefined)}
           aria-haspopup="dialog"
           aria-label={working ? "Weather Skill (still answering)" : "Weather Skill"}
           title="Ask about rainfall (Ctrl+K)"
@@ -248,8 +265,9 @@ export function AskAssistant({
           chat={chat}
           context={context}
           contextLabel={contextLabel}
-          expanded={expanded}
-          onToggleExpanded={() => setExpanded((value) => !value)}
+          expanded
+          full={full}
+          onToggleFull={() => setFull((value) => !value)}
           onClose={close}
           prefill={prefill}
           isSheet={isSheet}

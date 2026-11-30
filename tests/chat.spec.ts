@@ -393,3 +393,77 @@ test.describe("Weather Skill panel", () => {
     expect(calls).toBeGreaterThanOrEqual(2);
   });
 });
+
+/* Wide panel: the Weather Skills account's chats, for signed-in Cumulus admins only --------------- */
+
+test.describe("Weather Skill account sidebar", () => {
+  const MINE = "aaaaaaaa-0000-4000-8000-000000000001";
+  const THEIRS = "aaaaaaaa-0000-4000-8000-000000000002";
+
+  test.beforeEach(async ({ page }) => {
+    await page.route("http://127.0.0.1:8000/**", (route) => route.abort());
+  });
+
+  async function openWide(page: Page) {
+    await page.goto("/");
+    await page.getByTestId("ask-launcher").click();
+    const panel = page.getByTestId("ask-panel");
+    await panel.getByRole("button", { name: "Make panel wider" }).click();
+    return panel;
+  }
+
+  test("signed-out visitors see only this browser's chats", async ({ page }) => {
+    await page.route("**/api/admin/weather/me", (route) => route.fulfill({ status: 401, json: { error: "Please sign in" } }));
+    const panel = await openWide(page);
+    await expect(panel.getByText("Chats are kept in this browser only.")).toBeVisible();
+    await expect(panel.getByText("Team chats")).toHaveCount(0);
+  });
+
+  test("admins see private and team chats; a colleague's chat opens read-only", async ({ page }) => {
+    const now = Date.now();
+    await page.route("**/api/admin/weather/me", (route) => route.fulfill({ json: { name: "Ama", role: "admin" } }));
+    await page.route("**/api/admin/weather/org", (route) =>
+      route.fulfill({ json: { org: { name: "Cumulus", monthlyLimitUsd: 2000, spentUsd: 120 } } }),
+    );
+    await page.route("**/api/admin/weather/chats?page=*", (route) =>
+      route.fulfill({
+        json: {
+          more: false,
+          pinned: [],
+          chats: [
+            { id: MINE, title: "Tamale rainfall check", updatedAt: now, team: false, ownerName: "Ama", mine: true },
+            { id: THEIRS, title: "Kenya forecast error", updatedAt: now, team: true, ownerName: "Mary", mine: false },
+          ],
+        },
+      }),
+    );
+    await page.route(`**/api/admin/weather/chats/${THEIRS}`, (route) =>
+      route.fulfill({
+        json: {
+          title: "Kenya forecast error",
+          token: TOKEN,
+          owner: "Mary",
+          messages: [
+            { role: "user", id: "u1", text: "Chart the forecast error" },
+            { role: "assistant", id: ASSISTANT_ID, parts: [{ type: "text", text: "Here is the error chart." }], done: true, status: null, error: null },
+          ],
+        },
+      }),
+    );
+
+    const panel = await openWide(page);
+    await expect(panel.getByText("Private chats")).toBeVisible();
+    await expect(panel.getByText("Team chats")).toBeVisible();
+    await expect(panel.getByText("US$120 of US$2,000 this month")).toBeVisible();
+    // Only your own chats have the ⋯ menu.
+    await expect(panel.getByRole("button", { name: "More for Tamale rainfall check" })).toHaveCount(1);
+    await expect(panel.getByRole("button", { name: "More for Kenya forecast error" })).toHaveCount(0);
+
+    await panel.getByRole("button", { name: /Kenya forecast error/ }).click();
+    await expect(panel.getByText("Here is the error chart.")).toBeVisible();
+    const box = panel.getByLabel("Your question");
+    await expect(box).toBeDisabled();
+    await expect(box).toHaveAttribute("placeholder", /Mary's team chat: read only/);
+    await expect(panel.getByRole("button", { name: "Edit question" })).toHaveCount(0);
+  });
+});

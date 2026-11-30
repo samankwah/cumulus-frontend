@@ -5,6 +5,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { groupLabel, type HistoryEntry } from "@/lib/chat/history";
 
 import { MoreIcon, NewChatIcon, SearchIcon, TrashIcon } from "./icons";
+import SidebarAccount, { type WeatherAdmin } from "./sidebar-account";
 
 /** The wide panel's left column: new chat, search and this browser's past conversations. */
 export default function ChatSidebar({
@@ -13,12 +14,17 @@ export default function ChatSidebar({
   onNew,
   onOpen,
   onRemove,
+  admin,
+  onOpenRemote,
 }: {
   history: HistoryEntry[];
   currentId: string;
   onNew: () => void;
   onOpen: (id: string) => void;
   onRemove: (id: string) => void;
+  /** A signed-in Cumulus admin sees the Weather Skills account's chats instead of this browser's. */
+  admin: WeatherAdmin | null;
+  onOpenRemote: (id: string) => Promise<boolean>;
 }) {
   const [query, setQuery] = useState("");
   const [menuFor, setMenuFor] = useState<string | null>(null);
@@ -64,7 +70,7 @@ export default function ChatSidebar({
     <nav className="ask-side" aria-label="Your chats">
       <button type="button" className="ask-side-new" onClick={onNew}>
         <NewChatIcon size={17} />
-        <span>New chat</span>
+        <span>{admin ? "New weather chat" : "New chat"}</span>
       </button>
       <label className="ask-side-search">
         <SearchIcon size={16} />
@@ -77,6 +83,10 @@ export default function ChatSidebar({
         />
       </label>
 
+      {admin ? (
+        <SidebarAccount admin={admin} query={query} currentId={currentId} onOpen={onOpenRemote} onDeletedCurrent={onNew} />
+      ) : (
+        <>
       <div className="ask-side-list">
         {groups.length === 0 ? (
           <p className="ask-side-empty">{query ? "No chats match." : "Your chats will appear here."}</p>
@@ -143,6 +153,8 @@ export default function ChatSidebar({
         )}
       </div>
       <p className="ask-side-note">Chats are kept in this browser only.</p>
+        </>
+      )}
     </nav>
   );
 }

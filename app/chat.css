@@ -1982,3 +1982,163 @@
     transition: none;
   }
 }
+
+/* Wide panel, signed-in Cumulus admins: the Weather Skills account's chats and organization. ---- */
+
+@media (min-width: 861px) {
+  .ask-side-org {
+    display: flex;
+    gap: 11px;
+    margin: 4px 0 2px;
+    padding: 8px 12px;
+    border-radius: 10px;
+    color: var(--ask-ink);
+  }
+
+  .ask-side-org > svg {
+    flex: none;
+    margin-top: 2px;
+  }
+
+  .ask-side-org > div {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    min-width: 0;
+    gap: 1px;
+  }
+
+  .ask-side-org-label {
+    font-size: 0.94rem;
+    font-weight: 600;
+  }
+
+  .ask-side-org-name,
+  .ask-side-org-spend {
+    color: var(--ask-muted);
+    font-size: 0.78rem;
+    line-height: 1.3;
+  }
+
+  .ask-side-org-spend.is-high {
+    color: #b42318;
+  }
+
+  .ask-side-org-bar {
+    display: block;
+    height: 4px;
+    margin-top: 4px;
+    border-radius: 2px;
+    background: rgba(30, 42, 51, 0.1);
+    overflow: hidden;
+  }
+
+  .ask-side-org-bar > span {
+    display: block;
+    height: 100%;
+    border-radius: 2px;
+    background: var(--ask-accent);
+  }
+
+  .ask-side-org-spend.is-high + .ask-side-org-bar > span {
+    background: #b42318;
+  }
+
+  .ask-side-section + .ask-side-section {
+    margin-top: 10px;
+  }
+
+  .ask-side-section > ul {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  .ask-side-heading {
+    margin: 12px 12px 2px;
+    color: var(--ask-ink);
+    font-size: 0.86rem;
+    font-weight: 700;
+  }
+
+  .ask-side-group h4 {
+    margin: 10px 12px 4px 20px;
+    color: var(--ask-muted);
+    font-size: 0.76rem;
+    font-weight: 600;
+  }
+
+  .ask-side-section .ask-side-open {
+    display: flex;
+    flex-direction: column;
+    gap: 1px;
+  }
+
+  .ask-side-title {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    min-width: 0;
+  }
+
+  .ask-side-title > span {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .ask-side-title > svg {
+    flex: none;
+    color: var(--ask-muted);
+  }
+
+  .ask-side-owner {
+    color: var(--ask-muted);
+    font-size: 0.74rem;
+  }
+
+  .ask-side-open[aria-busy="true"] {
+    opacity: 0.55;
+  }
+
+  .ask-side-rename {
+    flex: 1;
+    min-width: 0;
+    margin: 3px 4px 3px 6px;
+    padding: 5px 8px;
+    border: 1px solid var(--ask-accent);
+    border-radius: 8px;
+    outline: 0;
+    background: #fff;
+    color: var(--ask-ink);
+    font: 400 0.9rem/1.3 var(--font-body);
+  }
+
+  .ask-side-menu-item.is-plain {
+    color: var(--ask-ink);
+  }
+
+  .ask-side-menu-row button:not(.is-quiet):not(.is-danger) {
+    background: var(--ink);
+    color: #fff;
+  }
+
+  .ask-side-more-btn,
+  .ask-side-link {
+    border: 0;
+    background: transparent;
+    color: var(--ask-accent);
+    font: 500 0.82rem/1.3 var(--font-body);
+    cursor: pointer;
+  }
+
+  .ask-side-more-btn {
+    display: block;
+    margin: 8px 12px;
+    padding: 4px 0;
+  }
+
+  .ask-side-note > svg {
+    vertical-align: -2px;
+  }
+}

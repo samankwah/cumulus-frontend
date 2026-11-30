@@ -114,6 +114,8 @@ export function useWeatherChat() {
   const [chatId, setChatId] = useState<string>("");
   const [ratings, setRatings] = useState<Record<string, Rating>>({});
   const [history, setHistory] = useState<HistoryEntry[]>([]);
+  /** Owner's name when a colleague's team chat is open (read-only here). */
+  const [readOnlyOwner, setReadOnlyOwner] = useState<string | null>(null);
 
   const abortRef = useRef<AbortController | null>(null);
   const tokenRef = useRef<string | null>(null);
@@ -129,7 +131,8 @@ export function useWeatherChat() {
 
   // Copy the conversation into the browser's chat history (not on every streamed word).
   useEffect(() => {
-    if (!restored || !chatId || !messages.some((message) => message.role === "user")) return;
+    // Chats opened from the Weather Skills account ("ws:" ids) are listed from there, not kept here.
+    if (!restored || !chatId || chatId.startsWith("ws:") || !messages.some((message) => message.role === "user")) return;
     const timer = window.setTimeout(() => {
       setHistory(upsertHistory({ id: chatId, title: titleFor(messages), token, messages, ratings, updatedAt: Date.now() }));
     }, phase === "working" ? 1500 : 0);
@@ -497,6 +500,7 @@ export function useWeatherChat() {
     tokenRef.current = null;
     setRatings({});
     setChatId(newChatId());
+    setReadOnlyOwner(null);
     setNotice(null);
     setPhase("idle");
     setStartedAt(null);
@@ -517,9 +521,39 @@ export function useWeatherChat() {
       tokenRef.current = entry.token;
       setRatings(entry.ratings ?? {});
       setChatId(entry.id);
+      setReadOnlyOwner(null);
       setNotice(null);
       setPhase("idle");
       setStartedAt(null);
+    },
+    [stop],
+  );
+
+  /**
+   * Opens one of the Weather Skills account's chats (signed-in Cumulus admins only). Resolves
+   * false when it couldn't be loaded.
+   */
+  const openRemote = useCallback(
+    async (id: string): Promise<boolean> => {
+      let data: { messages: ChatMessage[]; token: string; owner: string | null } | null = null;
+      try {
+        const response = await fetch(`/api/admin/weather/chats/${encodeURIComponent(id)}`, { cache: "no-store" });
+        if (response.ok) data = (await response.json()) as { messages: ChatMessage[]; token: string; owner: string | null };
+      } catch {
+        /* offline */
+      }
+      if (!data) return false;
+      if (abortRef.current) void stop();
+      setMessages(data.messages);
+      setToken(data.token);
+      tokenRef.current = data.token;
+      setRatings({});
+      setChatId(`ws:${id}`);
+      setReadOnlyOwner(data.owner ?? null);
+      setNotice(null);
+      setPhase("idle");
+      setStartedAt(null);
+      return true;
     },
     [stop],
   );
@@ -589,6 +623,8 @@ export function useWeatherChat() {
     chatId,
     history,
     open,
+    openRemote,
+    readOnlyOwner,
     remove,
     ratings,
     rate,

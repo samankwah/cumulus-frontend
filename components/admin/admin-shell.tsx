@@ -32,6 +32,13 @@ const NAV: { title: string; links: NavLink[] }[] = [
       { href: "/admin/labels", label: "Advisory labels", icon: "tag" },
     ],
   },
+  {
+    title: "Weather Skills",
+    links: [
+      { href: "/admin/weather/workspace", label: "Workspace", icon: "grid" },
+      { href: "/admin/weather/organization", label: "Organization", icon: "building" },
+    ],
+  },
 ];
 
 export function Logo() {

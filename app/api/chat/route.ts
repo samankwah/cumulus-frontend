@@ -11,6 +11,10 @@ import { signChatToken, UUID_PATTERN, verifyChatToken } from "@/lib/chat/server/
 import { createChat, getChat, listToolIds, startTurn, UpstreamError } from "@/lib/chat/server/upstream";
 import { safeArtifactPath } from "@/lib/chat/parse-content";
 import { CHAT_MAX_CHARS, CHAT_MAX_FILES } from "@/lib/chat/types";
+import { hasSessionSecret } from "@/lib/auth/session";
+import { currentUser } from "@/lib/auth/users";
+import { hasDatabase } from "@/lib/db/client";
+import { recordChat, titleFromQuestion } from "@/lib/weather-admin/my-chats";
 
 /**
  * Ask the Weather Skills assistant. Streams the reply as Server-Sent Events.
@@ -82,6 +86,10 @@ export async function POST(request: Request) {
       : chatError("rate_limited", "You've asked a lot of questions in a short time.", 429, limit.retryAfter);
   }
 
+  // A signed-in Cumulus admin's chats are kept under their name, so their sidebar lists only
+  // their own. Public visitors have no session and nothing is recorded. Never blocks the answer.
+  const askerId = hasDatabase() && hasSessionSecret() ? await currentUser().then((user) => user?.id ?? null, () => null) : null;
+
   const startedAt = Date.now();
   return sseResponse(async (send, signal) => {
     const release = beginRun();
@@ -136,6 +144,12 @@ export async function POST(request: Request) {
         files,
         generateTitle: firstTurn,
       });
+
+      if (askerId !== null) {
+        void recordChat(askerId, chat.id, titleFromQuestion(body.message)).catch((error: unknown) =>
+          console.error("[chat] couldn't record the chat for its admin", error),
+        );
+      }
 
       const token = chatId && body.token ? body.token : await signChatToken(chat.id, config.tokenSecret);
       send({ type: "start", token, userId: turn.userId, assistantId: turn.assistantId });

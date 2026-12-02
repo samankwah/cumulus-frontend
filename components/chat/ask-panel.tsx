@@ -81,8 +81,8 @@ export default function AskPanel({
     setTaskView(null);
     reset();
   };
-  const openRemote = async (id: string) => {
-    const ok = await chat.openRemote(id);
+  const openRemote = async (id: string, task?: string) => {
+    const ok = await chat.openRemote(id, task);
     if (ok) setTaskView(null);
     return ok;
   };
@@ -235,7 +235,32 @@ export default function AskPanel({
     else onClose();
   };
 
+  // The account list names chats by their Weather Skills id: read it from the chat token (claim
+  // "c"), so a chat started here is highlighted there too.
+  const sideCurrentId = useMemo(() => {
+    if (chat.chatId.startsWith("ws:") || !chat.token) return chat.chatId;
+    try {
+      const payload = JSON.parse(atob(chat.token.split(".")[1]!.replace(/-/g, "+").replace(/_/g, "/"))) as { c?: unknown };
+      return typeof payload.c === "string" ? `ws:${payload.c}` : chat.chatId;
+    } catch {
+      return chat.chatId;
+    }
+  }, [chat.chatId, chat.token]);
   const lastUserText = [...messages].reverse().find((message) => message.role === "user");
+  // Files attached earlier in this chat, newest first, for the "+" menu.
+  const recentFiles = useMemo(() => {
+    const seen = new Set<string>();
+    const out: NonNullable<ChatOptions["files"]> = [];
+    for (const message of [...messages].reverse()) {
+      if (message.role !== "user") continue;
+      for (const file of message.files ?? []) {
+        if (seen.has(file.path)) continue;
+        seen.add(file.path);
+        out.push(file);
+      }
+    }
+    return out.slice(0, 5);
+  }, [messages]);
   const retry = lastUserText?.role === "user" ? () => void submit(lastUserText.text) : undefined;
   const remaining = CHAT_MAX_CHARS - draft.length;
   const empty = messages.length === 0;
@@ -263,6 +288,7 @@ export default function AskPanel({
         <ChatSidebar
           history={chat.history}
           currentId={chat.chatId}
+          accountCurrentId={sideCurrentId}
           onNew={newChat}
           onOpen={(id) => {
             setTaskView(null);
@@ -271,7 +297,7 @@ export default function AskPanel({
           onRemove={chat.remove}
           admin={admin}
           onOpenRemote={openRemote}
-          tasks={admin ? tasks : null}
+          busy={working}
           taskView={showTasks ? taskView : null}
           onTaskView={setTaskView}
         />
@@ -422,6 +448,9 @@ export default function AskPanel({
                 upload={upload}
                 contextLabel={context && contextLabel && useContext ? contextLabel : null}
                 onRemoveContext={() => setUseContext(false)}
+                mapLabel={context && contextLabel && !useContext ? contextLabel : null}
+                onIncludeMap={() => setUseContext(true)}
+                recentFiles={recentFiles}
               />
               <p className="ask-disclaimer">
                 {remaining <= 200 ? <span className={remaining <= 0 ? "is-over" : ""}>{remaining} characters left · </span> : null}

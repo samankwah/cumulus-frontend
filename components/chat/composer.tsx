@@ -19,11 +19,13 @@ import {
   StopIcon,
   WrenchIcon,
 } from "./icons";
+import AddMenu from "./add-menu";
 import { useDictation } from "./use-dictation";
 
 /**
  * The question box, laid out like the Weather Skills chat bar: the text on top, then a row with
- * attach (+), the skills picker, the web search and file reading switches, voice input and send.
+ * the "+" menu (files, photo, map view, earlier files, switches, skills), the skills picker, the
+ * web search and file reading switches, voice input and send.
  */
 
 type Upload = { key: string; name: string; size: number } & (
@@ -81,6 +83,11 @@ export type ComposerProps = {
   /** The map-context chip ("Tamale"), with a way to leave it out. */
   contextLabel: string | null;
   onRemoveContext: () => void;
+  /** The map view, when the visitor removed its chip and can add it back from the "+" menu. */
+  mapLabel?: string | null;
+  onIncludeMap?: () => void;
+  /** Files attached earlier in this chat, offered again in the "+" menu (already uploaded). */
+  recentFiles?: ChatAttachment[];
 };
 
 export default function Composer({
@@ -95,6 +102,9 @@ export default function Composer({
   upload,
   contextLabel,
   onRemoveContext,
+  mapLabel = null,
+  onIncludeMap,
+  recentFiles = [],
 }: ComposerProps) {
   const [settings, setSettings] = useState<Settings>(DEFAULT_SETTINGS);
   const [tools, setTools] = useState<ChatTool[] | null>(null);
@@ -103,7 +113,10 @@ export default function Composer({
   const [uploads, setUploads] = useState<Upload[]>([]);
   const [dragging, setDragging] = useState(false);
   const [micError, setMicError] = useState<string | null>(null);
+  const [addOpen, setAddOpen] = useState<{ focusFirst: boolean } | null>(null);
   const fileRef = useRef<HTMLInputElement>(null);
+  const photoRef = useRef<HTMLInputElement>(null);
+  const addRef = useRef<HTMLButtonElement>(null);
   const toolsRef = useRef<HTMLDivElement>(null);
   const dictationBase = useRef("");
   const popId = useId();
@@ -215,6 +228,19 @@ export default function Composer({
   );
 
   const removeUpload = (key: string) => setUploads((items) => items.filter((item) => item.key !== key));
+
+  /** A file from earlier in this chat is already in its workspace: attach it again without uploading. */
+  const attachRecent = (file: ChatAttachment) =>
+    setUploads((current) => {
+      if (current.some((item) => item.status === "ready" && item.file.path === file.path)) return current;
+      if (current.filter((item) => item.status !== "error").length >= CHAT_MAX_FILES) return current;
+      return [...current, { key: `recent-${file.path}`, name: file.name, size: file.size, status: "ready", file }];
+    });
+
+  const closeAdd = useCallback((returnFocus: boolean) => {
+    setAddOpen(null);
+    if (returnFocus) addRef.current?.focus();
+  }, []);
   const uploading = uploads.some((item) => item.status === "uploading");
 
   /* Voice ------------------------------------------------------------------------------------- */
@@ -289,7 +315,7 @@ export default function Composer({
       }}
       onClick={(event) => {
         // A click on the card's empty space puts the cursor in the box, as in the Weather Skills app.
-        if (!(event.target as HTMLElement).closest("button, a, input, label, textarea, .ask-tools-pop")) inputRef.current?.focus();
+        if (!(event.target as HTMLElement).closest("button, a, input, label, textarea, .ask-tools-pop, .ask-add-menu")) inputRef.current?.focus();
       }}
       onDragOver={(event) => {
         if (!event.dataTransfer.types.includes("Files")) return;
@@ -363,16 +389,60 @@ export default function Composer({
             event.target.value = "";
           }}
         />
-        <button
-          type="button"
-          className="ask-tool ask-tool-icon"
-          onClick={() => fileRef.current?.click()}
-          disabled={blocked}
-          aria-label="Attach files"
-          title="Attach files (CSV, Excel, PDF, text, NetCDF, images; 4 MB each)"
-        >
-          <PlusIcon size={18} />
-        </button>
+        <input
+          ref={photoRef}
+          type="file"
+          hidden
+          accept="image/*"
+          capture="environment"
+          onChange={(event) => {
+            if (event.target.files) addFiles(event.target.files);
+            event.target.value = "";
+          }}
+        />
+        <div className="ask-add-wrap">
+          <button
+            ref={addRef}
+            type="button"
+            className={`ask-tool ask-tool-icon ask-add-trigger${addOpen ? " is-open" : ""}`}
+            // A keyboard press (detail 0) puts focus on the first item, as menus do.
+            onClick={(event) => setAddOpen((open) => (open ? null : { focusFirst: event.detail === 0 }))}
+            onKeyDown={(event) => {
+              if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+                event.preventDefault();
+                setAddOpen({ focusFirst: true });
+              }
+            }}
+            aria-haspopup="menu"
+            aria-expanded={!!addOpen}
+            aria-label="Add files and more"
+            title="Add files and more"
+          >
+            <PlusIcon size={18} />
+          </button>
+          {addOpen ? (
+            <AddMenu
+              onClose={closeAdd}
+              blocked={blocked}
+              coarse={isCoarsePointer()}
+              onUpload={() => fileRef.current?.click()}
+              onPhoto={() => photoRef.current?.click()}
+              mapLabel={onIncludeMap ? mapLabel : null}
+              onIncludeMap={() => onIncludeMap?.()}
+              recentFiles={recentFiles}
+              onAttachRecent={attachRecent}
+              webSearch={settings.webSearch}
+              fileReading={settings.fileReading}
+              onToggle={(key) => update({ [key]: !settings[key] })}
+              toolCount={toolCount}
+              onOpenSkills={(filter) => {
+                setToolFilter(filter);
+                setToolsOpen(true);
+              }}
+              focusFirst={addOpen.focusFirst}
+            />
+          ) : null}
+        </div>
 
         <div className="ask-tools-wrap" ref={toolsRef}>
           <button

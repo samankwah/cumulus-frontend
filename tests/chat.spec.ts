@@ -6,7 +6,7 @@ import { describeCron } from "../lib/chat/cron-text";
 import { foldForDisplay, parseAssistantContent, safeArtifactPath } from "../lib/chat/parse-content";
 import { isGhanaRelated, outOfScopePlace } from "../lib/chat/scope";
 import { __resetLimitsForTests, beginRun, LIMITS, takeQuestion } from "../lib/chat/server/rate-limit";
-import { signChatToken, verifyChatToken } from "../lib/chat/server/token";
+import { chatIdFromIssuedToken, signChatToken, verifyChatToken } from "../lib/chat/server/token";
 import type { AssistantSnapshot, ChatStreamEvent } from "../lib/chat/types";
 import capture from "./fixtures/chat/tamale-plot.json";
 
@@ -471,8 +471,10 @@ test.describe("Weather Skill account sidebar", () => {
     );
 
     const panel = await openWide(page);
-    await expect(panel.getByText("Private chats")).toBeVisible();
-    await expect(panel.getByText("Team chats")).toBeVisible();
+    // Only the person's own chats, in one list: no account-wide private or team sections.
+    await expect(panel.getByRole("button", { name: "Your chats", exact: true })).toBeVisible();
+    await expect(panel.getByText("Private chats")).toHaveCount(0);
+    await expect(panel.getByText("Team chats")).toHaveCount(0);
     // The Organization row opens to show this month's spend.
     await panel.getByRole("button", { name: /Organization/ }).click();
     await expect(panel.getByText("US$120 of US$2,000 spent this month")).toBeVisible();
@@ -561,9 +563,10 @@ test.describe("Weather Skill scheduled tasks", () => {
     await page.route(`**/api/admin/weather/tasks/${THEIRS}`, (route) => route.fulfill({ json: { task: theirs, runs: [] } }));
 
     const panel = await openWide(page);
-    // The pinned task is listed under the sidebar's collapsible "Scheduled tasks" section.
-    await expect(panel.getByRole("button", { name: "Scheduled tasks" })).toHaveCount(2);
-    await panel.getByRole("button", { name: "Weekly Ghana rain summary" }).click();
+    // Tasks aren't listed in the sidebar any more; the Scheduled tasks row opens them.
+    await expect(panel.getByRole("button", { name: "Scheduled tasks" })).toHaveCount(1);
+    await panel.getByRole("button", { name: "Scheduled tasks" }).click();
+    await panel.getByRole("button", { name: /Weekly Ghana rain summary/ }).click();
     await expect(panel.getByText("Every weekday at 07:00 GMT · Private")).toBeVisible();
     await expect(panel.getByText("Made the summary.")).toBeVisible();
     await expect(panel.getByRole("button", { name: "Run now" })).toBeVisible();
@@ -625,4 +628,161 @@ test("task schedules read as plain English", () => {
   expect(describeCron("0 6 1 * *")).toBe("Day 1 of every month at 06:00 GMT");
   expect(describeCron("")).toBe("Runs only when started");
   expect(describeCron("0 6 * 3 *")).toBe("Cron: 0 6 * 3 *");
+});
+
+test.describe("Weather Skill + menu", () => {
+  const CHAT = "cccccccc-0000-4000-8000-000000000001";
+
+  test.beforeEach(async ({ page }) => {
+    await page.route("http://127.0.0.1:8000/**", (route) => route.abort());
+    await page.route("**/api/chat/tools", (route) =>
+      route.fulfill({
+        json: {
+          tools: [
+            { id: "rain-gauges", name: "rain-gauges", description: "Station rainfall" },
+            { id: "clim-fetch", name: "clim-fetch", description: "Climate data" },
+          ],
+        },
+      }),
+    );
+  });
+
+  async function open(page: Page) {
+    await page.goto("/");
+    await page.getByTestId("ask-launcher").click();
+    return page.getByTestId("ask-panel");
+  }
+
+  test("+ opens a menu of actions; Upload files opens the file picker", async ({ page }) => {
+    await page.route("**/api/admin/weather/me", (route) => route.fulfill({ status: 401, json: { error: "Please sign in" } }));
+    const panel = await open(page);
+    let choosers = 0;
+    page.on("filechooser", () => (choosers += 1));
+    await panel.getByRole("button", { name: "Add files and more" }).click();
+    const menu = panel.getByRole("menu", { name: "Add to your question" });
+    await expect(menu).toBeVisible();
+    expect(choosers).toBe(0);
+
+    // A switch in the menu flips the toolbar's pill and keeps the menu open.
+    await menu.getByRole("menuitemcheckbox", { name: /Web search/ }).click();
+    await expect(panel.getByRole("button", { name: "Web search enabled" })).toBeVisible();
+    await expect(menu).toBeVisible();
+
+    const chooser = page.waitForEvent("filechooser");
+    await menu.getByRole("menuitem", { name: /Upload files/ }).click();
+    await chooser;
+    await expect(menu).toHaveCount(0);
+  });
+
+  test("the menu works from the keyboard and leads into the skills list", async ({ page }) => {
+    await page.route("**/api/admin/weather/me", (route) => route.fulfill({ status: 401, json: { error: "Please sign in" } }));
+    const panel = await open(page);
+    const plus = panel.getByRole("button", { name: "Add files and more" });
+    await plus.focus();
+    await page.keyboard.press("Enter");
+    const menu = panel.getByRole("menu", { name: "Add to your question" });
+    await expect(menu.getByRole("menuitem", { name: /Upload files/ })).toBeFocused();
+    await page.keyboard.press("ArrowDown");
+    await expect(menu.getByRole("menuitemcheckbox", { name: /Web search/ })).toBeFocused();
+    await page.keyboard.press("Escape");
+    await expect(menu).toHaveCount(0);
+    await expect(plus).toBeFocused();
+
+    await plus.click();
+    await menu.getByLabel("Search skills").fill("clim");
+    await page.keyboard.press("Enter");
+    const skills = panel.getByRole("dialog", { name: "Skills" });
+    await expect(skills).toBeVisible();
+    await expect(skills.getByLabel("Find a skill")).toHaveValue("clim");
+    await expect(skills.getByText("rain-gauges")).toHaveCount(0);
+  });
+
+  test("a file from earlier in the chat is attached again without uploading", async ({ page }) => {
+    const now = Date.now();
+    await page.route("**/api/admin/weather/me", (route) => route.fulfill({ json: { name: "Ama", role: "admin" } }));
+    await page.route("**/api/admin/weather/org", (route) => route.fulfill({ json: { org: null } }));
+    await page.route("**/api/admin/weather/tasks", (route) => route.fulfill({ json: { tasks: [] } }));
+    await page.route("**/api/admin/weather/chats?page=*", (route) =>
+      route.fulfill({ json: { more: false, pinned: [], chats: [{ id: CHAT, title: "Gauge check", updatedAt: now, team: false, ownerName: "Ama", mine: true }] } }),
+    );
+    await page.route(`**/api/admin/weather/chats/${CHAT}`, (route) =>
+      route.fulfill({
+        json: {
+          title: "Gauge check",
+          token: TOKEN,
+          owner: null,
+          messages: [
+            { role: "user", id: "u1", text: "Check these gauges", files: [{ path: "uploads/tamale.csv", name: "tamale.csv", size: 2048 }] },
+            { role: "assistant", id: ASSISTANT_ID, parts: [{ type: "text", text: "Done." }], done: true, status: null, error: null },
+          ],
+        },
+      }),
+    );
+    let uploads = 0;
+    await page.route("**/api/chat/upload", (route) => {
+      uploads += 1;
+      return route.abort();
+    });
+
+    const panel = await open(page);
+    await panel.getByRole("button", { name: "Gauge check", exact: true }).click();
+    await expect(panel.getByText("Done.")).toBeVisible();
+    await panel.getByRole("button", { name: "Add files and more" }).click();
+    await panel.getByRole("menuitem", { name: /tamale\.csv/ }).click();
+    await expect(panel.locator(".ask-attachments .ask-file.is-ready")).toContainText("tamale.csv");
+    expect(uploads).toBe(0);
+  });
+});
+
+test("an expired chat token still proves which chat it named, for importing; a forged one doesn't", async () => {
+  const { SignJWT } = await import("jose");
+  const secret = "test-secret-test-secret-test-secret-123";
+  const chat = "dddddddd-0000-4000-8000-000000000001";
+  const old = await new SignJWT({ c: chat })
+    .setProtectedHeader({ alg: "HS256" })
+    .setIssuer("cumulus-chat")
+    .setIssuedAt(Math.floor(Date.now() / 1000) - 90 * 86400)
+    .setExpirationTime(Math.floor(Date.now() / 1000) - 89 * 86400)
+    .sign(new TextEncoder().encode(secret));
+  expect(await verifyChatToken(old, secret)).toBeNull();
+  expect(await chatIdFromIssuedToken(old, secret)).toBe(chat);
+  expect(await chatIdFromIssuedToken(old, `${secret}-other`)).toBeNull();
+  expect(await chatIdFromIssuedToken(await signChatToken(chat, secret), secret)).toBe(chat);
+});
+
+test("a signed-in admin's earlier chats in this browser are sent to their list once", async ({ page }) => {
+  await page.route("http://127.0.0.1:8000/**", (route) => route.abort());
+  await page.route("**/api/admin/weather/me", (route) => route.fulfill({ json: { name: "Ama", role: "admin" } }));
+  await page.route("**/api/admin/weather/org", (route) => route.fulfill({ json: { org: null } }));
+  await page.route("**/api/admin/weather/chats", (route) => route.fulfill({ json: { more: false, pinned: [], chats: [] } }));
+  const sent: unknown[] = [];
+  await page.route("**/api/admin/weather/chats/import", async (route) => {
+    sent.push(route.request().postDataJSON());
+    await route.fulfill({ json: { added: 1 } });
+  });
+  await page.addInitScript(() => {
+    if (sessionStorage.getItem("seeded")) return;
+    sessionStorage.setItem("seeded", "1");
+    localStorage.setItem(
+      "cumulus-chat-history",
+      JSON.stringify({
+        v: 1,
+        chats: [
+          { id: "local-1", title: "Rain in Tamale last week", token: "signed.token.value", messages: [], ratings: {}, updatedAt: 1764000000000 },
+          { id: "local-2", title: "No token", token: null, messages: [], ratings: {}, updatedAt: 1764000000000 },
+        ],
+      }),
+    );
+  });
+  await page.goto("/");
+  await page.getByTestId("ask-launcher").click();
+  await expect.poll(() => sent.length).toBe(1);
+  expect(sent[0]).toEqual({ chats: [{ token: "signed.token.value", title: "Rain in Tamale last week", updatedAt: 1764000000000 }] });
+
+  // Opening the panel again sends nothing new.
+  await page.reload();
+  await page.getByTestId("ask-launcher").click();
+  await expect(page.getByTestId("ask-panel").getByRole("button", { name: "Scheduled tasks" })).toBeVisible();
+  await page.waitForTimeout(500);
+  expect(sent.length).toBe(1);
 });

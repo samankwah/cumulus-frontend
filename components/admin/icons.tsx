@@ -23,6 +23,20 @@ function Svg({ size = 18, className, children }: IconProps & { children: React.R
 }
 
 export const Icons = {
+  grid: (p: IconProps) => (
+    <Svg {...p}>
+      <rect x="4" y="4" width="6.5" height="6.5" rx="1.5" />
+      <rect x="13.5" y="4" width="6.5" height="6.5" rx="1.5" />
+      <rect x="4" y="13.5" width="6.5" height="6.5" rx="1.5" />
+      <path d="M16.75 13.5v6.5M13.5 16.75H20" />
+    </Svg>
+  ),
+  building: (p: IconProps) => (
+    <Svg {...p}>
+      <path d="M4 20.5h16M6 20.5V5.5A1.5 1.5 0 0 1 7.5 4h6A1.5 1.5 0 0 1 15 5.5v15M15 9.5h3.5A1.5 1.5 0 0 1 20 11v9.5" />
+      <path d="M9 8h3M9 11.5h3M9 15h3" />
+    </Svg>
+  ),
   home: (p: IconProps) => (
     <Svg {...p}>
       <path d="M3 10.5 12 3l9 7.5" />

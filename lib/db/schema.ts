@@ -43,4 +43,37 @@ export const contentRevisions = pgTable(
   (table) => [uniqueIndex("content_revisions_key_version").on(table.key, table.version)],
 );
 
+/**
+ * Weather Skill chats each Cumulus admin started in the map's panel, so their sidebar lists only
+ * their own chats (every chat lives in the one shared Weather Skills account).
+ */
+export const weatherChats = pgTable(
+  "weather_chats",
+  {
+    id: serial("id").primaryKey(),
+    userId: integer("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    chatId: text("chat_id").notNull(),
+    title: text("title").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [uniqueIndex("weather_chats_user_chat").on(table.userId, table.chatId)],
+);
+
+/** Scheduled tasks each Cumulus admin made in the panel, so the tasks page lists only theirs. */
+export const weatherTasks = pgTable(
+  "weather_tasks",
+  {
+    id: serial("id").primaryKey(),
+    userId: integer("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    taskId: text("task_id").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [uniqueIndex("weather_tasks_user_task").on(table.userId, table.taskId)],
+);
+
 export type UserRow = typeof users.$inferSelect;

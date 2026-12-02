@@ -7,7 +7,6 @@ import { groupLabel, type HistoryEntry } from "@/lib/chat/history";
 import { AssistantMark, MoreIcon, NewChatIcon, SearchIcon, TrashIcon } from "./icons";
 import SidebarAccount, { type WeatherAdmin } from "./sidebar-account";
 import type { TaskViewState } from "./task-view";
-import type { WeatherTasks } from "./use-weather-tasks";
 
 /** The wide panel's left column: new chat, search and this browser's past conversations. */
 export default function ChatSidebar({
@@ -18,9 +17,10 @@ export default function ChatSidebar({
   onRemove,
   admin,
   onOpenRemote,
-  tasks,
+  busy,
   taskView,
   onTaskView,
+  accountCurrentId,
 }: {
   history: HistoryEntry[];
   currentId: string;
@@ -30,7 +30,10 @@ export default function ChatSidebar({
   /** A signed-in Cumulus admin sees the Weather Skills account's chats instead of this browser's. */
   admin: WeatherAdmin | null;
   onOpenRemote: (id: string) => Promise<boolean>;
-  tasks: WeatherTasks | null;
+  /** An answer is being written (the account list refreshes when it's done). */
+  busy: boolean;
+  /** The open chat as the account list names it ("ws:<Weather Skills id>"). */
+  accountCurrentId: string;
   /** The scheduled-tasks view open in the main column, if any. */
   taskView: TaskViewState | null;
   onTaskView: (view: TaskViewState | null) => void;
@@ -100,10 +103,10 @@ export default function ChatSidebar({
         <SidebarAccount
           admin={admin}
           query={query}
-          currentId={taskView ? "" : currentId}
+          currentId={taskView ? "" : accountCurrentId}
           onOpen={onOpenRemote}
           onDeletedCurrent={onNew}
-          tasks={tasks}
+          busy={busy}
           taskView={taskView}
           onTaskView={onTaskView}
           search={searchBox}

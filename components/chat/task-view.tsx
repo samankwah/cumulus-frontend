@@ -339,7 +339,7 @@ function TaskDetail({
   store: WeatherTasks;
   options: Options | null;
   onBack: () => void;
-  onOpenChat: (chatId: string) => Promise<boolean>;
+  onOpenChat: (chatId: string, task?: string) => Promise<boolean>;
 }) {
   const [task, setTask] = useState<Task | null>(store.tasks?.find((item) => item.id === id) ?? null);
   const [runs, setRuns] = useState<TaskRun[] | null>(null);
@@ -548,7 +548,7 @@ function TaskDetail({
               disabled={!item.chatId}
               onClick={async () => {
                 if (!item.chatId) return;
-                const ok = await onOpenChat(item.chatId);
+                const ok = await onOpenChat(item.chatId, task.id);
                 if (!ok) say("Couldn't open that run's chat.");
               }}
             >
@@ -580,7 +580,7 @@ export default function TaskView({
   setView: (view: TaskViewState | null) => void;
   admin: WeatherAdmin;
   store: WeatherTasks;
-  onOpenChat: (chatId: string) => Promise<boolean>;
+  onOpenChat: (chatId: string, task?: string) => Promise<boolean>;
 }) {
   const options = useOptions();
   const [saving, setSaving] = useState(false);

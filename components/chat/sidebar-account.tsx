@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
-import { groupLabel } from "@/lib/chat/history";
+import { groupLabel, loadHistory } from "@/lib/chat/history";
 
 import {
   ArchiveIcon,
@@ -19,8 +19,7 @@ import {
   UsersIcon,
   WorkspaceIcon,
 } from "./icons";
-import { StatusDot, type TaskViewState } from "./task-view";
-import { taskDot, type WeatherTasks } from "./use-weather-tasks";
+import type { TaskViewState } from "./task-view";
 
 /**
  * The Weather Skills account's chats and organization, for signed-in Cumulus admins: the same
@@ -95,6 +94,9 @@ function OrgRow() {
               <span style={{ width: `${Math.round(share * 100)}%` }} />
             </span>
           ) : null}
+          <a className="ask-side-link" href="/admin/weather/organization" target="_blank" rel="noopener">
+            Members and spend
+          </a>
         </div>
       ) : null}
     </div>
@@ -125,13 +127,44 @@ const initials = (name: string) =>
 
 type Pending = { id: string; kind: "share" | "delete" } | null;
 
+const IMPORTED_KEY = "cumulus-chat-imported";
+
+/**
+ * Chats this browser ran before the account list existed are added to the person's list once
+ * (each with the token Cumulus signed for it). Entries already sent are remembered, so a chat
+ * archived or deleted later doesn't come back.
+ */
+async function importBrowserHistory(): Promise<void> {
+  let sent: string[] = [];
+  try {
+    sent = JSON.parse(window.localStorage.getItem(IMPORTED_KEY) ?? "[]") as string[];
+  } catch {
+    /* storage blocked: try them all; adding is idempotent */
+  }
+  const fresh = loadHistory()
+    .filter((entry) => entry.token && !sent.includes(entry.id))
+    .slice(0, 30);
+  if (!fresh.length) return;
+  const response = await fetch("/api/admin/weather/chats/import", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ chats: fresh.map((entry) => ({ token: entry.token, title: entry.title.slice(0, 200), updatedAt: Math.round(entry.updatedAt) })) }),
+  }).catch(() => null);
+  if (!response?.ok) return;
+  try {
+    window.localStorage.setItem(IMPORTED_KEY, JSON.stringify([...sent, ...fresh.map((entry) => entry.id)].slice(-200)));
+  } catch {
+    /* fine: next time they are sent again and ignored */
+  }
+}
+
 export default function SidebarAccount({
   admin,
   query,
   currentId,
   onOpen,
   onDeletedCurrent,
-  tasks,
+  busy,
   taskView,
   onTaskView,
   search,
@@ -142,7 +175,8 @@ export default function SidebarAccount({
   currentId: string;
   onOpen: (id: string) => Promise<boolean>;
   onDeletedCurrent: () => void;
-  tasks: WeatherTasks | null;
+  /** True while an answer is being written; the list refreshes when it finishes. */
+  busy: boolean;
   taskView: TaskViewState | null;
   onTaskView: (view: TaskViewState | null) => void;
   /** The search box, placed under the top rows as on chat.weather-skills.org. */
@@ -181,17 +215,21 @@ export default function SidebarAccount({
   }, []);
 
   useEffect(() => {
-    void load(1);
+    void importBrowserHistory().finally(() => void load(1));
   }, [load]);
 
-  // A new question in an account chat moves it up: refresh when the panel switches chats.
+  // A new chat (or a new question, which moves a chat up) shows once its answer is done, and when
+  // the panel switches chats.
   const lastCurrent = useRef(currentId);
+  const wasBusy = useRef(busy);
   useEffect(() => {
-    if (lastCurrent.current !== currentId) {
+    const finished = wasBusy.current && !busy;
+    wasBusy.current = busy;
+    if (finished || lastCurrent.current !== currentId) {
       lastCurrent.current = currentId;
-      if (!currentId.startsWith("ws:")) void load(1);
+      void load(1);
     }
-  }, [currentId, load]);
+  }, [busy, currentId, load]);
 
   useEffect(() => {
     if (!menuFor) return;
@@ -232,8 +270,7 @@ export default function SidebarAccount({
     };
     return {
       pinned: pinned.filter(match),
-      mine: group(rest.filter((chat) => !chat.team)),
-      team: group(rest.filter((chat) => chat.team)),
+      mine: group(rest),
     };
   }, [chats, pinned, pinnedIds, query]);
 
@@ -462,17 +499,10 @@ export default function SidebarAccount({
       </Fold>
     ) : null;
 
-  const needle = query.trim().toLowerCase();
-  const pinnedTasks = (tasks?.tasks ?? []).filter((task) => task.pinned && (!needle || task.name.toLowerCase().includes(needle)));
-  const unseen = (tasks?.tasks ?? []).filter((task) => {
-    const dot = taskDot(task);
-    return dot && dot !== "running" && !task.pinned;
-  }).length;
-
   return (
     <>
       <div className="ask-side-top">
-        <a className="ask-side-nav" href="https://chat.weather-skills.org/workspace" target="_blank" rel="noopener noreferrer">
+        <a className="ask-side-nav" href="/admin/weather/workspace" target="_blank" rel="noopener">
           <WorkspaceIcon size={17} />
           <span>Workspace</span>
         </a>
@@ -483,50 +513,18 @@ export default function SidebarAccount({
         >
           <ClockIcon size={17} />
           <span>Scheduled tasks</span>
-          {unseen ? (
-            <span className="ask-side-badge" aria-label={`${unseen} new results`}>
-              {unseen}
-            </span>
-          ) : null}
         </button>
         <OrgRow />
       </div>
       <div className="ask-side-divider" />
       {search}
       <div className="ask-side-list">
-        {pinnedTasks.length ? (
-          <Fold title="Scheduled tasks" level="section">
-            <ul>
-              {pinnedTasks.map((task) => {
-                const current = taskView?.kind === "task" && taskView.id === task.id;
-                return (
-                  <li key={task.id} className={`ask-side-item${current ? " is-current" : ""}`}>
-                    <button
-                      type="button"
-                      className="ask-side-open"
-                      onClick={() => onTaskView({ kind: "task", id: task.id })}
-                      aria-current={current ? "page" : undefined}
-                      title={task.name}
-                    >
-                      <span className="ask-side-title">
-                        <ClockIcon size={15} />
-                        <span className={task.enabled ? "" : "is-paused"}>{task.name}</span>
-                        <StatusDot status={taskDot(task)} />
-                      </span>
-                    </button>
-                  </li>
-                );
-              })}
-            </ul>
-          </Fold>
-        ) : null}
         {sections.pinned.length ? (
           <Fold title="Pinned chats" level="section">
             <ul>{sections.pinned.map(row)}</ul>
           </Fold>
         ) : null}
-        {groups("Private chats", sections.mine)}
-        {groups("Team chats", sections.team)}
+        {groups("Your chats", sections.mine)}
         {error ? (
           <p className="ask-side-empty">
             {error}{" "}
@@ -535,7 +533,7 @@ export default function SidebarAccount({
             </button>
           </p>
         ) : null}
-        {!error && !loading && !chats.length ? <p className="ask-side-empty">No chats yet.</p> : null}
+        {!error && !loading && !chats.length ? <p className="ask-side-empty">Your chats will appear here.</p> : null}
         {more && !error ? (
           <button type="button" className="ask-side-more-btn" onClick={() => void load(page + 1)} disabled={loading}>
             {loading ? "Loading…" : "Show older chats"}
@@ -544,7 +542,7 @@ export default function SidebarAccount({
           <p className="ask-side-empty">Loading…</p>
         ) : null}
       </div>
-      <div className="ask-side-user" title="Signed in to the Cumulus admin. These are the Weather Skills account's chats and tasks.">
+      <div className="ask-side-user" title="Signed in to the Cumulus admin. Only the chats you start here are listed.">
         <span className="ask-side-avatar" aria-hidden="true">
           {initials(admin.name)}
         </span>

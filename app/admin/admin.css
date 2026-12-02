@@ -2736,3 +2736,67 @@
   flex: none;
   color: var(--a-accent);
 }
+
+/* ------------------------------------------------------------------- Weather Skills (read only) */
+
+.adm-ws-list .adm-ws-main {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.adm-ws-title {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.adm-ws-subs summary {
+  cursor: pointer;
+  color: var(--a-muted);
+  font-size: 13px;
+}
+
+.adm-ws-subs ul {
+  margin: 6px 0 0;
+  padding-left: 18px;
+  font-size: 13px;
+}
+
+.adm-ws-subs li {
+  margin: 3px 0;
+}
+
+.adm-ws-table {
+  overflow-x: auto;
+  margin-top: 12px;
+}
+
+.adm-ws-spend {
+  margin: 4px 0 10px;
+  font-size: 15px;
+}
+
+.adm-ws-spend strong {
+  font-size: 22px;
+}
+
+.adm-ws-bar {
+  height: 8px;
+  border-radius: 4px;
+  background: var(--a-border);
+  overflow: hidden;
+}
+
+.adm-ws-bar > span {
+  display: block;
+  height: 100%;
+  border-radius: 4px;
+  background: var(--a-accent, #2f61c5);
+}
+
+.adm-ws-bar.is-high > span {
+  background: #b42318;
+}

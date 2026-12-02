@@ -10,13 +10,15 @@ import { SESSION_COOKIE, verifySession } from "@/lib/auth/session";
  */
 export async function middleware(request: NextRequest) {
   const { pathname } = request.nextUrl;
-  const isApi = pathname.startsWith("/api/admin");
-  const isPublic = pathname === "/admin/login" || pathname === "/api/admin/login";
+  const isApi = pathname.startsWith("/api/admin") || pathname.startsWith("/api/account");
+  // Public members' account API: same-site changes only; the routes check the member themselves.
+  const isAccount = pathname.startsWith("/api/account");
+  const isPublic = pathname === "/admin/login" || pathname === "/api/admin/login" || isAccount;
   if (isApi && request.method !== "GET" && request.method !== "HEAD") {
     // Compare with the host the browser asked for (behind Vercel's proxy, the forwarded one).
     const host = request.headers.get("x-forwarded-host") ?? request.headers.get("host");
     const origin = request.headers.get("origin");
-    if (!origin || !host || new URL(origin).host !== host) {
+    if (!origin || !host || !sameHost(origin, host)) {
       return NextResponse.json({ error: "Cross-site request refused" }, { status: 403 });
     }
   }
@@ -37,6 +39,14 @@ export async function middleware(request: NextRequest) {
   return NextResponse.redirect(login);
 }
 
+function sameHost(origin: string, host: string) {
+  try {
+    return new URL(origin).host === host;
+  } catch {
+    return false;
+  }
+}
+
 export const config = {
-  matcher: ["/admin", "/admin/:path*", "/api/admin/:path*"],
+  matcher: ["/admin", "/admin/:path*", "/api/admin/:path*", "/api/account/:path*"],
 };

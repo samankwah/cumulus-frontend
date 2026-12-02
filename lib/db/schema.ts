@@ -77,3 +77,68 @@ export const weatherTasks = pgTable(
 );
 
 export type UserRow = typeof users.$inferSelect;
+
+/* ------------------------------------------------------------------------------------------
+ * Public members: visitors who signed up so their Weather Skill chats follow them across
+ * devices. Kept apart from `users` (the admins) so a member can never reach the admin panel.
+ * ------------------------------------------------------------------------------------------ */
+
+export const members = pgTable("members", {
+  id: serial("id").primaryKey(),
+  email: text("email").notNull().unique(),
+  name: text("name").notNull(),
+  passwordHash: text("password_hash").notNull(),
+  /** Null until the member opens the link in their sign-up email; they cannot sign in before. */
+  emailVerifiedAt: timestamp("email_verified_at", { withTimezone: true }),
+  /** Bumped on password reset, which signs the member out everywhere. */
+  sessionVersion: integer("session_version").notNull().default(1),
+  failedLogins: integer("failed_logins").notNull().default(0),
+  lockedUntil: timestamp("locked_until", { withTimezone: true }),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  lastLoginAt: timestamp("last_login_at", { withTimezone: true }),
+});
+
+/** One-time email links (confirm the address, reset the password). Only a hash is stored. */
+export const memberTokens = pgTable("member_tokens", {
+  id: serial("id").primaryKey(),
+  memberId: integer("member_id")
+    .notNull()
+    .references(() => members.id, { onDelete: "cascade" }),
+  kind: text("kind").$type<"verify" | "reset">().notNull(),
+  tokenHash: text("token_hash").notNull().unique(),
+  expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+  usedAt: timestamp("used_at", { withTimezone: true }),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
+/** Weather Skill chats each member started, so their sidebar lists them on any device. */
+export const memberChats = pgTable(
+  "member_chats",
+  {
+    id: serial("id").primaryKey(),
+    memberId: integer("member_id")
+      .notNull()
+      .references(() => members.id, { onDelete: "cascade" }),
+    chatId: text("chat_id").notNull(),
+    title: text("title").notNull(),
+    pinned: boolean("pinned").notNull().default(false),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [uniqueIndex("member_chats_member_chat").on(table.memberId, table.chatId)],
+);
+
+/** Questions each member asked per day (UTC), for their daily cap and the usage row. */
+export const memberUsage = pgTable(
+  "member_usage",
+  {
+    memberId: integer("member_id")
+      .notNull()
+      .references(() => members.id, { onDelete: "cascade" }),
+    day: text("day").notNull(),
+    questions: integer("questions").notNull().default(0),
+  },
+  (table) => [uniqueIndex("member_usage_member_day").on(table.memberId, table.day)],
+);
+
+export type MemberRow = typeof members.$inferSelect;

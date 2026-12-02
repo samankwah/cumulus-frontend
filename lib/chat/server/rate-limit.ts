@@ -88,6 +88,21 @@ export function takeRating(key: string, now = Date.now()): boolean {
   return true;
 }
 
+const accountActions = new Map<string, number[]>();
+
+/** Sign-ups and account emails per visitor per hour, so the forms cannot be used to spam inboxes. */
+export function takeAccountAction(key: string, now = Date.now()): boolean {
+  const windowMs = 60 * 60 * 1000;
+  const hits = (accountActions.get(key) ?? []).filter((t) => t > now - windowMs);
+  if (hits.length >= 5) return false;
+  hits.push(now);
+  accountActions.set(key, hits);
+  if (accountActions.size > 5000) {
+    for (const k of [...accountActions.keys()].slice(0, 1000)) accountActions.delete(k);
+  }
+  return true;
+}
+
 /** Marks a reply as running; call the returned function exactly once when it ends. */
 export function beginRun(): () => void {
   running += 1;
@@ -110,5 +125,6 @@ export function __resetLimitsForTests() {
   store.clear();
   uploads.clear();
   ratings.clear();
+  accountActions.clear();
   running = 0;
 }

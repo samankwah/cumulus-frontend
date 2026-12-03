@@ -13,7 +13,7 @@ import { useWeatherMember } from "./sidebar-member";
 import TaskView, { type TaskViewState } from "./task-view";
 import { useWeatherTasks } from "./use-weather-tasks";
 import Composer, { loadSettings } from "./composer";
-import { ArrowDownIcon, CloseIcon, CollapseIcon, ExpandIcon, NewChatIcon, SidebarIcon, WarningIcon } from "./icons";
+import { ArrowDownIcon, CloseIcon, CollapseIcon, ExpandIcon, NewChatIcon, SidebarIcon, UserCircleIcon, WarningIcon } from "./icons";
 
 type Chat = ReturnType<typeof useWeatherChat>;
 
@@ -74,7 +74,9 @@ export default function AskPanel({
   // Only asked once the wide panel opens: a signed-in Cumulus admin also sees the account's chats.
   const admin = useWeatherAdmin(showSide);
   // A signed-in public member sees their own chats from any device (admins take precedence).
-  const memberState = useWeatherMember(showSide);
+  // Checked whenever the panel is open, so the header can offer "Sign in" on phones too.
+  const memberState = useWeatherMember(true);
+  const signedOut = memberState.available && !memberState.member && !admin;
   const member = admin ? null : memberState.member;
   // The history column starts open where there's room for it beside the conversation.
   // Scheduled tasks (signed-in admins, wide panel) take the conversation's place when open.
@@ -329,6 +331,17 @@ export default function AskPanel({
           ) : null}
           <h2 className="ask-title">Weather Skill</h2>
           <div className="ask-header-actions">
+            {signedOut ? (
+              <a
+                className={`ask-header-signin${isSheet || !expanded ? " is-icon" : ""}`}
+                href="/account/login"
+                aria-label="Sign in"
+                title="Sign in to keep your chats on every device"
+              >
+                <UserCircleIcon size={17} />
+                <span>Sign in</span>
+              </a>
+            ) : null}
             {!empty || showTasks ? (
               <button type="button" className="ask-icon-btn" onClick={newChat} aria-label="New conversation" title="New conversation">
                 <NewChatIcon size={17} />

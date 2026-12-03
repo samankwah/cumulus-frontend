@@ -3010,3 +3010,59 @@
     transition: none;
   }
 }
+
+/* Signed-in public members: the name chip opens Account settings / Sign out; public visitors get a sign-in link. */
+
+@media (min-width: 861px) {
+  .ask-side-user-wrap {
+    position: relative;
+  }
+
+  .ask-side-user.is-button {
+    width: 100%;
+    border-right: 0;
+    border-bottom: 0;
+    border-left: 0;
+    background: transparent;
+    color: inherit;
+    font: inherit;
+    text-align: left;
+    cursor: pointer;
+  }
+
+  .ask-side-user.is-button:hover .ask-side-user-text strong {
+    text-decoration: underline;
+  }
+
+  .ask-side-menu.is-user {
+    top: auto;
+    bottom: calc(100% + 4px);
+    left: 4px;
+  }
+
+  .ask-side-menu.is-user a.ask-side-menu-item {
+    text-decoration: none;
+  }
+
+  .ask-side-user.is-button .ask-side-user-text small {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .ask-side-org-note {
+    color: var(--ask-muted);
+    font-size: 0.72rem;
+  }
+
+  .ask-side-signin {
+    margin: 6px 12px 4px;
+    font-size: 0.8rem;
+    line-height: 1.4;
+  }
+
+  .ask-side-signin a {
+    color: var(--ask-accent);
+    font-weight: 600;
+  }
+}

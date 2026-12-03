@@ -6,6 +6,7 @@ import { groupLabel, type HistoryEntry } from "@/lib/chat/history";
 
 import { AssistantMark, MoreIcon, NewChatIcon, SearchIcon, TrashIcon } from "./icons";
 import SidebarAccount, { type WeatherAdmin } from "./sidebar-account";
+import SidebarMember, { type WeatherMember } from "./sidebar-member";
 import type { TaskViewState } from "./task-view";
 
 /** The wide panel's left column: new chat, search and this browser's past conversations. */
@@ -16,6 +17,9 @@ export default function ChatSidebar({
   onOpen,
   onRemove,
   admin,
+  member,
+  accountsAvailable,
+  onOpenMemberChat,
   onOpenRemote,
   busy,
   taskView,
@@ -29,6 +33,11 @@ export default function ChatSidebar({
   onRemove: (id: string) => void;
   /** A signed-in Cumulus admin sees the Weather Skills account's chats instead of this browser's. */
   admin: WeatherAdmin | null;
+  /** A signed-in public member sees their own chats from every device instead of this browser's. */
+  member: WeatherMember | null;
+  /** Public sign-up is switched on (the panel then offers "Sign in"). */
+  accountsAvailable: boolean;
+  onOpenMemberChat: (id: string) => Promise<boolean>;
   onOpenRemote: (id: string) => Promise<boolean>;
   /** An answer is being written (the account list refreshes when it's done). */
   busy: boolean;
@@ -115,6 +124,27 @@ export default function ChatSidebar({
     );
   }
 
+  if (member) {
+    return (
+      <nav className="ask-side is-account" aria-label="Your chats">
+        <button type="button" className="ask-side-new" onClick={onNew}>
+          <AssistantMark size={19} />
+          <span>New weather chat</span>
+          <NewChatIcon size={17} className="ask-side-new-edit" />
+        </button>
+        <SidebarMember
+          member={member}
+          query={query}
+          currentId={accountCurrentId}
+          onOpen={onOpenMemberChat}
+          onRemovedCurrent={onNew}
+          busy={busy}
+          search={searchBox}
+        />
+      </nav>
+    );
+  }
+
   return (
     <nav className="ask-side" aria-label="Your chats">
       <button type="button" className="ask-side-new" onClick={onNew}>
@@ -189,6 +219,12 @@ export default function ChatSidebar({
         )}
       </div>
       <p className="ask-side-note">Chats are kept in this browser only.</p>
+      {accountsAvailable ? (
+        <p className="ask-side-signin">
+          <a href="/account/login">Sign in</a> or <a href="/account/signup">create a free account</a> to keep your chats on every
+          device.
+        </p>
+      ) : null}
         </>
     </nav>
   );

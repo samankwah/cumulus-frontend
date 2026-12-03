@@ -153,6 +153,16 @@ export function AskAssistant({
     return () => window.removeEventListener(ASK_EVENT, onAsk);
   }, [onOpenChange]);
 
+  // "?ask=1" (where account sign-in lands) opens the assistant once, then leaves the address clean.
+  useEffect(() => {
+    const url = new URL(window.location.href);
+    if (url.searchParams.get("ask") !== "1") return;
+    url.searchParams.delete("ask");
+    window.history.replaceState(window.history.state, "", `${url.pathname}${url.search}${url.hash}`);
+    onOpenChange(true);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
   // Ctrl/⌘ + K toggles the assistant on desktop.
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {

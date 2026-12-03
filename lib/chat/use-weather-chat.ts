@@ -534,13 +534,14 @@ export function useWeatherChat() {
    * false when it couldn't be loaded.
    */
   const openRemote = useCallback(
-    async (id: string, task?: string): Promise<boolean> => {
-      let data: { messages: ChatMessage[]; token: string; owner: string | null } | null = null;
+    async (id: string, task?: string, from: "admin" | "member" = "admin"): Promise<boolean> => {
+      let data: { messages: ChatMessage[]; token: string; owner?: string | null } | null = null;
       try {
         // A scheduled task's run chat is opened through its task (it isn't in the person's own list).
         const query = task ? `?task=${encodeURIComponent(task)}` : "";
-        const response = await fetch(`/api/admin/weather/chats/${encodeURIComponent(id)}${query}`, { cache: "no-store" });
-        if (response.ok) data = (await response.json()) as { messages: ChatMessage[]; token: string; owner: string | null };
+        const base = from === "member" ? "/api/account/chats" : "/api/admin/weather/chats";
+        const response = await fetch(`${base}/${encodeURIComponent(id)}${query}`, { cache: "no-store" });
+        if (response.ok) data = (await response.json()) as { messages: ChatMessage[]; token: string; owner?: string | null };
       } catch {
         /* offline */
       }

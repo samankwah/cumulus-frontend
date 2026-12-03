@@ -15,6 +15,8 @@ import { hasSessionSecret } from "@/lib/auth/session";
 import { currentUser } from "@/lib/auth/users";
 import { hasDatabase } from "@/lib/db/client";
 import { recordChat, titleFromQuestion } from "@/lib/weather-admin/my-chats";
+import { currentMember } from "@/lib/member/members";
+import { recordMemberChat, refundMemberQuestion, takeMemberQuestion } from "@/lib/member/my-chats";
 
 /**
  * Ask the Weather Skills assistant. Streams the reply as Server-Sent Events.
@@ -88,11 +90,18 @@ export async function POST(request: Request) {
 
   // A signed-in Cumulus admin's chats are kept under their name, so their sidebar lists only
   // their own. Public visitors have no session and nothing is recorded. Never blocks the answer.
-  const askerId = hasDatabase() && hasSessionSecret() ? await currentUser().then((user) => user?.id ?? null, () => null) : null;
+  const accounts = hasDatabase() && hasSessionSecret();
+  const askerId = accounts ? await currentUser().then((user) => user?.id ?? null, () => null) : null;
+  // A signed-in public member: their chats follow them to any device, within a daily question cap.
+  const memberId = accounts && askerId === null ? await currentMember().then((member) => member?.id ?? null, () => null) : null;
+  if (memberId !== null && !(await takeMemberQuestion(memberId).catch(() => true))) {
+    return chatError("rate_limited", "You've reached today's question limit for your account. It resets at midnight (UTC).", 429, secondsToUtcMidnight());
+  }
 
   const startedAt = Date.now();
   return sseResponse(async (send, signal) => {
     const release = beginRun();
+    let started = false;
     const session = await openSocketSession(config).catch((error: unknown) => {
       console.error("[chat] socket connect failed", error);
       return null;
@@ -145,6 +154,12 @@ export async function POST(request: Request) {
         generateTitle: firstTurn,
       });
 
+      started = true;
+      if (memberId !== null) {
+        void recordMemberChat(memberId, chat.id, titleFromQuestion(body.message)).catch((error: unknown) =>
+          console.error("[chat] couldn't record the chat for its member", error),
+        );
+      }
       if (askerId !== null) {
         void recordChat(askerId, chat.id, titleFromQuestion(body.message)).catch((error: unknown) =>
           console.error("[chat] couldn't record the chat for its admin", error),
@@ -173,8 +188,18 @@ export async function POST(request: Request) {
         send({ type: "error", code: "unavailable", message: "Couldn't reach the assistant. Please try again in a moment." });
       }
     } finally {
+      // A question that never reached the assistant doesn't count against the member's day.
+      if (memberId !== null && !started) {
+        void refundMemberQuestion(memberId).catch(() => undefined);
+      }
       session?.close();
       release();
     }
   }, request.signal);
+}
+
+function secondsToUtcMidnight(now = Date.now()) {
+  const midnight = new Date(now);
+  midnight.setUTCHours(24, 0, 0, 0);
+  return Math.max(1, Math.ceil((midnight.getTime() - now) / 1000));
 }

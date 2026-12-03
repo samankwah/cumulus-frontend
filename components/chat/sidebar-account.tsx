@@ -104,7 +104,7 @@ function OrgRow() {
 }
 
 /** A collapsible heading with a chevron, like the Weather Skills sidebar's sections and day groups. */
-function Fold({ title, level, children }: { title: string; level: "section" | "group"; children: React.ReactNode }) {
+export function Fold({ title, level, children }: { title: string; level: "section" | "group"; children: React.ReactNode }) {
   const [open, setOpen] = useState(true);
   return (
     <section className={level === "section" ? "ask-side-section" : "ask-side-group"}>
@@ -117,7 +117,7 @@ function Fold({ title, level, children }: { title: string; level: "section" | "g
   );
 }
 
-const initials = (name: string) =>
+export const initials = (name: string) =>
   name
     .split(/\s+/)
     .filter(Boolean)
@@ -134,7 +134,7 @@ const IMPORTED_KEY = "cumulus-chat-imported";
  * (each with the token Cumulus signed for it). Entries already sent are remembered, so a chat
  * archived or deleted later doesn't come back.
  */
-async function importBrowserHistory(): Promise<void> {
+export async function importBrowserHistory(endpoint = "/api/admin/weather/chats/import"): Promise<void> {
   let sent: string[] = [];
   try {
     sent = JSON.parse(window.localStorage.getItem(IMPORTED_KEY) ?? "[]") as string[];
@@ -145,7 +145,7 @@ async function importBrowserHistory(): Promise<void> {
     .filter((entry) => entry.token && !sent.includes(entry.id))
     .slice(0, 30);
   if (!fresh.length) return;
-  const response = await fetch("/api/admin/weather/chats/import", {
+  const response = await fetch(endpoint, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ chats: fresh.map((entry) => ({ token: entry.token, title: entry.title.slice(0, 200), updatedAt: Math.round(entry.updatedAt) })) }),

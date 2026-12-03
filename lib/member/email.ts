@@ -1,19 +1,26 @@
 /* ------------------------------------------------------------------------------------------
- * Account emails (confirm address, reset password), sent with Resend's REST API.
- * Needs RESEND_API_KEY and MEMBER_EMAIL_FROM (an address on a domain verified in Resend).
+ * Account emails (confirm address, reset password), sent with Brevo's transactional email API
+ * (free plan: about 300 emails a day). Needs BREVO_API_KEY and MEMBER_EMAIL_FROM, a sender
+ * verified in Brevo, written as "name@example.com" or "Cumulus <name@example.com>".
  * ------------------------------------------------------------------------------------------ */
 
-function hasResend() {
-  return Boolean(process.env.RESEND_API_KEY && process.env.MEMBER_EMAIL_FROM);
+function hasBrevo() {
+  return Boolean(process.env.BREVO_API_KEY && process.env.MEMBER_EMAIL_FROM);
 }
 
-/** Local development without Resend prints the email to the server log instead of sending it. */
+/** Local development without Brevo prints the email to the server log instead of sending it. */
 function logOnly() {
-  return !hasResend() && process.env.NODE_ENV === "development";
+  return !hasBrevo() && process.env.NODE_ENV === "development";
 }
 
 export function hasEmail() {
-  return hasResend() || logOnly();
+  return hasBrevo() || logOnly();
+}
+
+/** "Cumulus <a@b.c>" or "a@b.c" → Brevo's sender object. */
+function sender(from: string) {
+  const match = /^\s*(.*?)\s*<\s*([^>]+?)\s*>\s*$/.exec(from);
+  return match ? { name: match[1] || "Cumulus", email: match[2] } : { name: "Cumulus", email: from.trim() };
 }
 
 /** The site's own address for email links: MEMBER_SITE_URL, else the host the browser asked for. */
@@ -30,16 +37,23 @@ export function siteOrigin(request: Request) {
 
 async function send(to: string, subject: string, text: string) {
   if (logOnly()) {
-    console.info(`[account email, not sent: no RESEND_API_KEY]\nTo: ${to}\nSubject: ${subject}\n\n${text}`);
+    console.info(`[account email, not sent: no BREVO_API_KEY]\nTo: ${to}\nSubject: ${subject}\n\n${text}`);
     return;
   }
-  const response = await fetch("https://api.resend.com/emails", {
+  const response = await fetch("https://api.brevo.com/v3/smtp/email", {
     method: "POST",
-    headers: { Authorization: `Bearer ${process.env.RESEND_API_KEY}`, "Content-Type": "application/json" },
-    body: JSON.stringify({ from: process.env.MEMBER_EMAIL_FROM, to: [to], subject, text }),
+    headers: { "api-key": process.env.BREVO_API_KEY!, "Content-Type": "application/json", Accept: "application/json" },
+    body: JSON.stringify({
+      sender: sender(process.env.MEMBER_EMAIL_FROM!),
+      to: [{ email: to }],
+      subject,
+      textContent: text,
+      // Account links must not be rewritten by click tracking.
+      headers: { "X-Mailin-Track-Clicks": "0" },
+    }),
   });
   if (!response.ok) {
-    throw new Error(`Resend ${response.status}: ${(await response.text()).slice(0, 200)}`);
+    throw new Error(`Brevo ${response.status}: ${(await response.text()).slice(0, 200)}`);
   }
 }
 

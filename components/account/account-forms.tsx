@@ -285,6 +285,64 @@ export function ForgotForm() {
   );
 }
 
+/** Who is signed in, sign out, and delete the account (after re-entering the password). */
+export function AccountSettings({ name, email }: { name: string; email: string }) {
+  const [deleting, setDeleting] = useState(false);
+  const [password, setPassword] = useState("");
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  return (
+    <div className="adm-stack">
+      <p style={{ margin: 0, fontSize: 14 }}>
+        Signed in as <strong>{name}</strong> ({email}).
+      </p>
+      <p style={{ margin: 0, fontSize: 14 }}>
+        <Link href="/account/forgot">Change your password</Link> (we email you a link).
+      </p>
+      <Button
+        style={{ width: "100%", height: 40 }}
+        onClick={async () => {
+          await post("logout", {});
+          window.location.assign("/");
+        }}
+      >
+        Sign out
+      </Button>
+      {deleting ? (
+        <form
+          noValidate
+          className="adm-stack"
+          onSubmit={async (event) => {
+            event.preventDefault();
+            setBusy(true);
+            setError(null);
+            const result = await post("delete", { password });
+            if (result.ok) {
+              window.location.assign("/");
+              return;
+            }
+            setBusy(false);
+            setError(result.data.error ?? "Could not delete the account");
+          }}
+        >
+          <Banner tone="danger">
+            This deletes your account and your list of chats. It can&apos;t be undone. Enter your password to confirm.
+          </Banner>
+          {error ? <Banner tone="danger">{error}</Banner> : null}
+          <PasswordInput label="Password" value={password} onChange={setPassword} autoComplete="current-password" />
+          <Button type="submit" variant="danger-solid" loading={busy} style={{ width: "100%", height: 40 }}>
+            Delete my account
+          </Button>
+        </form>
+      ) : (
+        <Button variant="danger" style={{ width: "100%", height: 40 }} onClick={() => setDeleting(true)}>
+          Delete account…
+        </Button>
+      )}
+    </div>
+  );
+}
+
 export function ResetForm({ token }: { token: string }) {
   const [password, setPassword] = useState("");
   const [error, setError] = useState<string | null>(null);

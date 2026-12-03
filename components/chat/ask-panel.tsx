@@ -9,6 +9,7 @@ import type { useWeatherChat } from "@/lib/chat/use-weather-chat";
 import { AssistantReply, formatDuration, UserBubble } from "./chat-message";
 import ChatSidebar from "./chat-sidebar";
 import { useWeatherAdmin } from "./sidebar-account";
+import { useWeatherMember } from "./sidebar-member";
 import TaskView, { type TaskViewState } from "./task-view";
 import { useWeatherTasks } from "./use-weather-tasks";
 import Composer, { loadSettings } from "./composer";
@@ -72,6 +73,9 @@ export default function AskPanel({
   const showSide = expanded && !isSheet;
   // Only asked once the wide panel opens: a signed-in Cumulus admin also sees the account's chats.
   const admin = useWeatherAdmin(showSide);
+  // A signed-in public member sees their own chats from any device (admins take precedence).
+  const memberState = useWeatherMember(showSide);
+  const member = admin ? null : memberState.member;
   // The history column starts open where there's room for it beside the conversation.
   // Scheduled tasks (signed-in admins, wide panel) take the conversation's place when open.
   const tasks = useWeatherTasks(!!admin && showSide);
@@ -296,6 +300,13 @@ export default function AskPanel({
           }}
           onRemove={chat.remove}
           admin={admin}
+          member={member}
+          accountsAvailable={memberState.available}
+          onOpenMemberChat={async (id) => {
+            const ok = await chat.openRemote(id, undefined, "member");
+            if (ok) setTaskView(null);
+            return ok;
+          }}
           onOpenRemote={openRemote}
           busy={working}
           taskView={showTasks ? taskView : null}

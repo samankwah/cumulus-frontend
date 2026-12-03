@@ -4,7 +4,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 
 import { groupLabel, type HistoryEntry } from "@/lib/chat/history";
 
-import { AssistantMark, MoreIcon, NewChatIcon, SearchIcon, TrashIcon } from "./icons";
+import { AssistantMark, MoreIcon, NewChatIcon, SearchIcon, TrashIcon, UserCircleIcon } from "./icons";
 import SidebarAccount, { type WeatherAdmin } from "./sidebar-account";
 import SidebarMember, { type WeatherMember } from "./sidebar-member";
 import type { TaskViewState } from "./task-view";
@@ -218,13 +218,29 @@ export default function ChatSidebar({
           ))
         )}
       </div>
-      <p className="ask-side-note">Chats are kept in this browser only.</p>
       {accountsAvailable ? (
-        <p className="ask-side-signin">
-          <a href="/account/login">Sign in</a> or <a href="/account/signup">create a free account</a> to keep your chats on every
-          device.
-        </p>
-      ) : null}
+        <div className="ask-signin-card">
+          <div className="ask-signin-head">
+            <span className="ask-signin-icon" aria-hidden="true">
+              <UserCircleIcon size={20} />
+            </span>
+            <span>
+              <strong>Keep your chats</strong>
+              <small>Chats are saved in this browser only. Sign in to see them on every device.</small>
+            </span>
+          </div>
+          <div className="ask-signin-actions">
+            <a className="ask-btn-pill is-primary" href="/account/login">
+              Sign in
+            </a>
+            <a className="ask-btn-pill is-outline" href="/account/signup">
+              Sign up
+            </a>
+          </div>
+        </div>
+      ) : (
+        <p className="ask-side-note">Chats are kept in this browser only.</p>
+      )}
         </>
     </nav>
   );

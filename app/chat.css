@@ -3011,7 +3011,7 @@
   }
 }
 
-/* Signed-in public members: the name chip opens Account settings / Sign out; public visitors get a sign-in link. */
+/* Signed-in public members: the name chip opens Account settings / Sign out. */
 
 @media (min-width: 861px) {
   .ask-side-user-wrap {
@@ -3054,15 +3054,136 @@
     color: var(--ask-muted);
     font-size: 0.72rem;
   }
+}
 
-  .ask-side-signin {
-    margin: 6px 12px 4px;
-    font-size: 0.8rem;
-    line-height: 1.4;
-  }
+/* Signed-out visitors: a "Sign in" pill in the header (icon only on phones) and a card at the foot of
+   the chats column with Sign in / Sign up, as modern chat apps do. */
 
-  .ask-side-signin a {
-    color: var(--ask-accent);
-    font-weight: 600;
-  }
+.ask-header-signin {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 32px;
+  margin-right: 4px;
+  padding: 0 12px 0 10px;
+  border-radius: 999px;
+  background: var(--ink);
+  color: #fff;
+  font: 600 0.82rem/1 var(--font-body);
+  text-decoration: none;
+  white-space: nowrap;
+  transition: background 140ms ease;
+}
+
+.ask-header-signin:hover {
+  background: #33434f;
+}
+
+.ask-header-signin.is-icon {
+  width: 34px;
+  height: 34px;
+  justify-content: center;
+  margin-right: 0;
+  padding: 0;
+  border-radius: 10px;
+  background: transparent;
+  color: var(--ask-muted);
+}
+
+.ask-header-signin.is-icon:hover {
+  background: rgba(30, 42, 51, 0.07);
+  color: var(--ask-ink);
+}
+
+.ask-header-signin.is-icon span {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+
+.ask-signin-card {
+  margin: 8px 8px 2px;
+  padding: 12px;
+  border: 1px solid var(--ask-line);
+  border-radius: 14px;
+  background: #fff;
+}
+
+.ask-signin-head {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+}
+
+.ask-signin-head > span:last-child {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.ask-signin-head strong {
+  color: var(--ask-ink);
+  font-size: 0.86rem;
+}
+
+.ask-signin-head small {
+  color: var(--ask-muted);
+  font-size: 0.75rem;
+  line-height: 1.35;
+}
+
+.ask-signin-icon {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  background: rgba(30, 42, 51, 0.06);
+  color: var(--ask-ink);
+}
+
+.ask-signin-actions {
+  display: flex;
+  gap: 6px;
+  margin-top: 10px;
+}
+
+.ask-btn-pill {
+  display: inline-flex;
+  flex: 1;
+  align-items: center;
+  justify-content: center;
+  height: 32px;
+  border-radius: 999px;
+  font: 600 0.82rem/1 var(--font-body);
+  text-decoration: none;
+  transition:
+    background 140ms ease,
+    border-color 140ms ease;
+}
+
+.ask-btn-pill.is-primary {
+  background: var(--ink);
+  color: #fff;
+}
+
+.ask-btn-pill.is-primary:hover {
+  background: #33434f;
+}
+
+.ask-btn-pill.is-outline {
+  border: 1px solid var(--ask-line);
+  background: #fff;
+  color: var(--ask-ink);
+}
+
+.ask-btn-pill.is-outline:hover {
+  border-color: rgba(30, 42, 51, 0.35);
+  background: rgba(30, 42, 51, 0.04);
 }

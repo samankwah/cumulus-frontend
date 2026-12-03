@@ -287,6 +287,17 @@ export function LockIcon(props: IconProps) {
   );
 }
 
+/** A person in a circle: signing in. */
+export function UserCircleIcon(props: IconProps) {
+  return (
+    <Svg {...props}>
+      <circle cx="12" cy="12" r="9" />
+      <circle cx="12" cy="10" r="3.2" />
+      <path d="M6.6 18.3a6.2 6.2 0 0 1 10.8 0" />
+    </Svg>
+  );
+}
+
 export function UsersIcon(props: IconProps) {
   return (
     <Svg {...props}>

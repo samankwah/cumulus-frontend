@@ -1167,6 +1167,12 @@
   font-size: 0.76rem;
 }
 
+.ask-composer-note {
+  margin: 4px 2px 0;
+  color: var(--ask-muted);
+  font-size: 0.76rem;
+}
+
 /* Skills picker */
 .ask-tools-wrap {
   position: relative;

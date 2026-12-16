@@ -100,8 +100,18 @@ const SCOPE = [
 function attachedLine(paths: string[]): string | null {
   if (!paths.length) return null;
   const names = paths.map((path) => `"${path.replace(/["\r\n]/g, "")}"`).join(", ");
-  return `The visitor attached ${paths.length === 1 ? "this file" : "these files"} to the question; they are in this chat's files: ${names}. Read ${paths.length === 1 ? "it" : "them"} when answering.`;
+  return `The visitor attached ${paths.length === 1 ? "this file" : "these files"} to the question; they are in this chat's files: ${names}. Read ${paths.length === 1 ? "it" : "them"} when answering. ${FILE_LAYOUT}`;
 }
+
+/**
+ * Station sheets often carry extra rows above the data (GMet's own put LON and LAT under the
+ * station names, with dates as YYYYMMDD), which break a plain table load.
+ */
+const FILE_LAYOUT = [
+  "Before loading a table, look at its first 10 lines and its last few lines to learn the layout.",
+  "Rows such as station positions (LON, LAT, elevation) or notes above the data are not readings: use them as metadata and skip them when loading the readings.",
+  "Dates may be written as YYYYMMDD. Trailing rows that are all blank are days not yet filled in, not missing reports: say up to which date the data runs.",
+].join(" ");
 
 /** The text actually sent upstream for one question. */
 export function buildUpstreamQuestion(

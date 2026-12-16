@@ -377,7 +377,7 @@ export default function AskPanel({
                   <ul className="ask-suggestions" aria-label="Suggested questions">
                     {suggestions.map((suggestion) => (
                       <li key={suggestion}>
-                        <button type="button" onClick={() => void submit(suggestion)} disabled={blocked}>
+                        <button type="button" onClick={() => void submit(suggestion, { ...loadSettings(), files: [] })} disabled={blocked}>
                           {suggestion}
                         </button>
                       </li>

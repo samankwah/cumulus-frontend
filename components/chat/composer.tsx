@@ -20,7 +20,7 @@ import {
   WrenchIcon,
 } from "./icons";
 import AddMenu from "./add-menu";
-import { useDictation } from "./use-dictation";
+import { type DictationError, useDictation } from "./use-dictation";
 
 /**
  * The question box, laid out like the Weather Skills chat bar: the text on top, then a row with
@@ -67,7 +67,15 @@ function toolLabel(tool: ChatTool): string {
   return tool.name.replace(/@[\w.-]+$/, "");
 }
 
-const isCoarsePointer = () => typeof window !== "undefined" && window.matchMedia?.("(pointer: coarse)").matches;
+const MIC_ERRORS: Record<DictationError, string> = {
+  denied: "Microphone access is blocked. Allow it in your browser's site settings to speak your question.",
+  "no-speech": "Didn't catch anything. Tap the mic and speak your question.",
+  "no-mic": "No microphone was found. Check that one is connected, or type your question.",
+  unavailable: "Voice input isn't available in this browser right now. Try Chrome or Edge, or type your question.",
+  failed: "Couldn't hear that. Please try again.",
+};
+
+const isCoarsePointer =() => typeof window !== "undefined" && window.matchMedia?.("(pointer: coarse)").matches;
 
 export type ComposerProps = {
   draft: string;
@@ -250,10 +258,7 @@ export default function Composer({
       const base = dictationBase.current;
       setDraft(`${base}${base && !/\s$/.test(base) ? " " : ""}${text}`.slice(0, CHAT_MAX_CHARS));
     },
-    (error) =>
-      setMicError(
-        error === "denied" ? "Microphone access is blocked. Allow it in your browser to speak your question." : "Couldn't hear that. Please try again.",
-      ),
+    (error) => setMicError(MIC_ERRORS[error]),
   );
 
   useEffect(() => {
@@ -311,6 +316,12 @@ export default function Composer({
   }, [queued, uploading]);
 
   const onKeyDown = (event: React.KeyboardEvent<HTMLTextAreaElement>) => {
+    // Escape stops listening first, rather than closing the panel.
+    if (event.key === "Escape" && dictation.listening) {
+      event.stopPropagation();
+      dictation.stop();
+      return;
+    }
     if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing && !isCoarsePointer()) {
       event.preventDefault();
       void submit();
@@ -476,7 +487,12 @@ export default function Composer({
             title="Skills the assistant may use"
           >
             <WrenchIcon size={15} />
-            {toolCount !== null ? <span>{toolCount}</span> : null}
+            {toolCount !== null ? (
+              <span>
+                {toolCount}
+                <span className="ask-tool-label"> skills</span>
+              </span>
+            ) : null}
           </button>
           {toolsOpen ? (
             <div

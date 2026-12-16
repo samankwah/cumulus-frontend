@@ -322,7 +322,7 @@ test("46-day rainfall is the default view with run badge, timeline and stepped l
   await expect(page.getByTestId("subseasonal-stale")).toBeVisible();
   await expect(page.getByTestId("subseasonal-timeline")).toBeVisible();
   await expect(page.getByTestId("subseasonal-legend")).toContainText("mm");
-  await expect(page.getByTestId("subseasonal-legend")).toContainText("Below 1 mm not shown");
+  await expect(page.getByTestId("subseasonal-legend")).toContainText("200");
   await expect(page.getByTestId("ss-layer-rainfall")).toHaveAttribute("aria-checked", "true");
   await expect(page.locator(".crossfade-tile-layer")).toHaveCount(1);
   expect(seasonalRequests).toHaveLength(0);
@@ -530,7 +530,7 @@ test("the forecast issue date can be changed and keeps the shown day", async ({ 
 test("a backend without the onset layer hides it, and an onset link falls back to rainfall", async ({ page }) => {
   await mockSubseasonal(page);
   await page.goto("/?layer=onset", { waitUntil: "domcontentloaded" });
-  await expect(page.getByTestId("subseasonal-legend")).toContainText("Below 1 mm not shown");
+  await expect(page.getByTestId("subseasonal-legend")).toContainText("200");
   await expect(page).not.toHaveURL(/layer=onset/);
   await expect(page.getByTestId("ss-layer-rainfall")).toHaveAttribute("aria-checked", "true");
   await expect(page.getByTestId("ss-layer-onset")).toHaveCount(0);

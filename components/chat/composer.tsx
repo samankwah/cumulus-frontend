@@ -20,7 +20,7 @@ import {
   WrenchIcon,
 } from "./icons";
 import AddMenu from "./add-menu";
-import { useDictation } from "./use-dictation";
+import { type DictationError, useDictation } from "./use-dictation";
 
 /**
  * The question box, laid out like the Weather Skills chat bar: the text on top, then a row with
@@ -67,7 +67,15 @@ function toolLabel(tool: ChatTool): string {
   return tool.name.replace(/@[\w.-]+$/, "");
 }
 
-const isCoarsePointer = () => typeof window !== "undefined" && window.matchMedia?.("(pointer: coarse)").matches;
+const MIC_ERRORS: Record<DictationError, string> = {
+  denied: "Microphone access is blocked. Allow it in your browser's site settings to speak your question.",
+  "no-speech": "Didn't catch anything. Tap the mic and speak your question.",
+  "no-mic": "No microphone was found. Check that one is connected, or type your question.",
+  unavailable: "Voice input isn't available in this browser right now. Try Chrome or Edge, or type your question.",
+  failed: "Couldn't hear that. Please try again.",
+};
+
+const isCoarsePointer =() => typeof window !== "undefined" && window.matchMedia?.("(pointer: coarse)").matches;
 
 export type ComposerProps = {
   draft: string;
@@ -250,10 +258,7 @@ export default function Composer({
       const base = dictationBase.current;
       setDraft(`${base}${base && !/\s$/.test(base) ? " " : ""}${text}`.slice(0, CHAT_MAX_CHARS));
     },
-    (error) =>
-      setMicError(
-        error === "denied" ? "Microphone access is blocked. Allow it in your browser to speak your question." : "Couldn't hear that. Please try again.",
-      ),
+    (error) => setMicError(MIC_ERRORS[error]),
   );
 
   useEffect(() => {
@@ -274,22 +279,49 @@ export default function Composer({
 
   /* Send -------------------------------------------------------------------------------------- */
 
-  const canSend = !!draft.trim() && !blocked && !uploading;
+  const ready = uploads.filter((item): item is Extract<Upload, { status: "ready" }> => item.status === "ready");
+  const hasText = !!draft.trim();
+  // A file can go on its own (a default question asks about it); a send pressed while files are
+  // still attaching waits for them.
+  const canSend = !blocked && (hasText || ready.length > 0 || uploading);
+  const [queued, setQueued] = useState(false);
 
   const submit = async () => {
     if (!canSend || working) return;
+    if (uploading) {
+      setQueued(true);
+      return;
+    }
     if (dictation.listening) dictation.stop();
-    const ready = uploads.filter((item): item is Extract<Upload, { status: "ready" }> => item.status === "ready");
-    const sent = await onSend(draft, {
+    if (!hasText && !ready.length) return;
+    const text = hasText ? draft : ready.length === 1 ? `Please look at the attached file, ${ready[0].name}.` : "Please look at the attached files.";
+    const sending = uploads;
+    // The files leave the box as the question goes; they come back if it didn't.
+    setUploads([]);
+    const sent = await onSend(text, {
       toolIds: settings.toolIds && selected ? [...selected] : null,
       webSearch: settings.webSearch,
       fileReading: settings.fileReading,
       files: ready.map((item) => item.file),
     });
-    if (sent) setUploads([]);
+    if (!sent) setUploads((current) => [...sending, ...current.filter((item) => !sending.some((old) => old.key === item.key))]);
   };
 
+  // Send a queued question once its files have finished attaching (or failed).
+  useEffect(() => {
+    if (!queued || uploading) return;
+    setQueued(false);
+    void submit();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [queued, uploading]);
+
   const onKeyDown = (event: React.KeyboardEvent<HTMLTextAreaElement>) => {
+    // Escape stops listening first, rather than closing the panel.
+    if (event.key === "Escape" && dictation.listening) {
+      event.stopPropagation();
+      dictation.stop();
+      return;
+    }
     if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing && !isCoarsePointer()) {
       event.preventDefault();
       void submit();
@@ -369,7 +401,7 @@ export default function Composer({
         value={draft}
         rows={1}
         maxLength={CHAT_MAX_CHARS}
-        placeholder={dictation.listening ? "Listening…" : placeholder}
+        placeholder={dictation.listening ? "Listening…" : ready.length ? "Ask about your file, or just send it" : placeholder}
         enterKeyHint="send"
         onChange={(event) => setDraft(event.target.value)}
         onKeyDown={onKeyDown}
@@ -455,7 +487,12 @@ export default function Composer({
             title="Skills the assistant may use"
           >
             <WrenchIcon size={15} />
-            {toolCount !== null ? <span>{toolCount}</span> : null}
+            {toolCount !== null ? (
+              <span>
+                {toolCount}
+                <span className="ask-tool-label"> skills</span>
+              </span>
+            ) : null}
           </button>
           {toolsOpen ? (
             <div
@@ -567,12 +604,17 @@ export default function Composer({
             className="ask-send"
             disabled={!canSend}
             aria-label="Send question"
-            title={uploading ? "Waiting for files to finish attaching" : "Send"}
+            title={uploading ? "Sends once your files finish attaching" : "Send"}
           >
-            <SendIcon size={16} />
+            {queued ? <span className="ask-spinner" aria-hidden="true" /> : <SendIcon size={16} />}
           </button>
         )}
       </div>
+      {queued ? (
+        <p className="ask-composer-note" role="status">
+          Attaching your file… your question will send as soon as it&rsquo;s ready.
+        </p>
+      ) : null}
       {micError ? (
         <p className="ask-mic-error" role="status">
           {micError}

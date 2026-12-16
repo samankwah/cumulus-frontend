@@ -267,7 +267,9 @@ export default function AskPanel({
     }
     return out.slice(0, 5);
   }, [messages]);
-  const retry = lastUserText?.role === "user" ? () => void submit(lastUserText.text) : undefined;
+  // Asked again with the same files and the visitor's current switches.
+  const retry =
+    lastUserText?.role === "user" ? () => void submit(lastUserText.text, { ...loadSettings(), files: lastUserText.files ?? [] }) : undefined;
   const remaining = CHAT_MAX_CHARS - draft.length;
   const empty = messages.length === 0;
 
@@ -375,7 +377,7 @@ export default function AskPanel({
                   <ul className="ask-suggestions" aria-label="Suggested questions">
                     {suggestions.map((suggestion) => (
                       <li key={suggestion}>
-                        <button type="button" onClick={() => void submit(suggestion)} disabled={blocked}>
+                        <button type="button" onClick={() => void submit(suggestion, { ...loadSettings(), files: [] })} disabled={blocked}>
                           {suggestion}
                         </button>
                       </li>

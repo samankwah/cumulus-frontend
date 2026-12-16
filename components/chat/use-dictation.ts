@@ -5,6 +5,9 @@ import { useCallback, useEffect, useRef, useState } from "react";
 /**
  * Voice input through the browser's own speech recognition (Chrome, Edge, Safari). `supported` is
  * false elsewhere (Firefox), and the mic button is then left out.
+ *
+ * It keeps listening through short pauses, as people do when thinking out a question, and stops
+ * on its own after a longer silence, on the mic button, or when the question is sent.
  */
 
 type Recognition = {
@@ -27,7 +30,12 @@ function recognitionClass(): RecognitionConstructor | null {
   return w.SpeechRecognition ?? w.webkitSpeechRecognition ?? null;
 }
 
-export type DictationError = "denied" | "no-speech" | "failed";
+/** Stop after this long without new words, once something was heard. */
+const SILENCE_MS = 3500;
+/** Stop if nothing at all is heard for this long. */
+const NOTHING_MS = 8000;
+
+export type DictationError = "denied" | "no-speech" | "no-mic" | "unavailable" | "failed";
 
 /**
  * `onText(text)` gets the whole dictated text so far (final plus what is still being heard), to be
@@ -37,17 +45,27 @@ export function useDictation(onText: (text: string) => void, onError?: (error: D
   const [supported, setSupported] = useState(false);
   const [listening, setListening] = useState(false);
   const recognitionRef = useRef<Recognition | null>(null);
+  const timerRef = useRef<number | null>(null);
   const onTextRef = useRef(onText);
   const onErrorRef = useRef(onError);
   onTextRef.current = onText;
   onErrorRef.current = onError;
 
+  const clearTimer = () => {
+    if (timerRef.current !== null) window.clearTimeout(timerRef.current);
+    timerRef.current = null;
+  };
+
   useEffect(() => {
     setSupported(recognitionClass() !== null);
-    return () => recognitionRef.current?.abort();
+    return () => {
+      clearTimer();
+      recognitionRef.current?.abort();
+    };
   }, []);
 
   const stop = useCallback(() => {
+    clearTimer();
     recognitionRef.current?.stop();
   }, []);
 
@@ -57,27 +75,46 @@ export function useDictation(onText: (text: string) => void, onError?: (error: D
     const recognition = new Recognition();
     recognition.lang = navigator.language?.startsWith("en") ? navigator.language : "en-GB";
     recognition.interimResults = true;
-    recognition.continuous = false;
-    let finalText = "";
+    recognition.continuous = true;
+    let heard = false;
+    let reported = false;
+    const report = (error: DictationError) => {
+      if (reported) return;
+      reported = true;
+      onErrorRef.current?.(error);
+    };
+    const arm = (ms: number, silent: boolean) => {
+      clearTimer();
+      timerRef.current = window.setTimeout(() => {
+        if (!silent) report("no-speech");
+        recognition.stop();
+      }, ms);
+    };
     recognition.onresult = (event) => {
-      let interim = "";
-      for (let i = event.resultIndex; i < event.results.length; i += 1) {
-        const result = event.results[i];
-        if (result.isFinal) finalText += result[0].transcript;
-        else interim += result[0].transcript;
-      }
-      onTextRef.current((finalText + interim).replace(/\s+/g, " ").trimStart());
+      // Rebuilt from every result each time: browsers revise earlier words as they hear more.
+      let text = "";
+      for (let i = 0; i < event.results.length; i += 1) text += event.results[i][0].transcript;
+      text = text.replace(/\s+/g, " ").trimStart();
+      if (text.trim()) heard = true;
+      onTextRef.current(text);
+      arm(SILENCE_MS, true);
     };
     recognition.onerror = (event) => {
-      const error: DictationError =
+      if (event.error === "aborted" || (event.error === "no-speech" && heard)) return;
+      report(
         event.error === "not-allowed" || event.error === "service-not-allowed"
           ? "denied"
-          : event.error === "no-speech" || event.error === "aborted"
+          : event.error === "no-speech"
             ? "no-speech"
-            : "failed";
-      if (error !== "no-speech") onErrorRef.current?.(error);
+            : event.error === "audio-capture"
+              ? "no-mic"
+              : event.error === "network" || event.error === "language-not-supported"
+                ? "unavailable"
+                : "failed",
+      );
     };
     recognition.onend = () => {
+      clearTimer();
       recognitionRef.current = null;
       setListening(false);
     };
@@ -85,9 +122,11 @@ export function useDictation(onText: (text: string) => void, onError?: (error: D
     try {
       recognition.start();
       setListening(true);
+      arm(NOTHING_MS, false);
     } catch {
+      clearTimer();
       recognitionRef.current = null;
-      onErrorRef.current?.("failed");
+      report("failed");
     }
   }, []);
 

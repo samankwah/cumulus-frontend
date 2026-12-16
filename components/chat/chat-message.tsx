@@ -352,6 +352,9 @@ function renderPart(part: ChatPart, index: number, token: string | null, live: b
 
 const canSpeak = () => typeof window !== "undefined" && "speechSynthesis" in window && typeof SpeechSynthesisUtterance !== "undefined";
 
+/** The utterance being read now, across every reply: starting another reply ends this one. */
+let activeUtterance: SpeechSynthesisUtterance | null = null;
+
 /** Reads a reply aloud with the browser's voice; one reply at a time. */
 function useReadAloud() {
   const [speaking, setSpeaking] = useState(false);
@@ -360,23 +363,50 @@ function useReadAloud() {
   useEffect(() => setSupported(canSpeak()), []);
   useEffect(
     () => () => {
-      if (utteranceRef.current && canSpeak()) window.speechSynthesis.cancel();
+      if (utteranceRef.current && utteranceRef.current === activeUtterance && canSpeak()) {
+        activeUtterance = null;
+        window.speechSynthesis.cancel();
+      }
     },
     [],
   );
   const toggle = (text: string) => {
     if (!canSpeak()) return;
     if (speaking) {
+      utteranceRef.current = null;
+      activeUtterance = null;
       window.speechSynthesis.cancel();
       setSpeaking(false);
       return;
     }
     window.speechSynthesis.cancel();
-    const utterance = new SpeechSynthesisUtterance(text);
-    utterance.onend = () => setSpeaking(false);
-    utterance.onerror = () => setSpeaking(false);
-    utteranceRef.current = utterance;
-    window.speechSynthesis.speak(utterance);
+    // Chrome's voices go quiet partway through a long utterance without saying so (leaving the
+    // button stuck on "Stop"), so the answer is read a few sentences at a time.
+    const chunks = speechChunks(text);
+    if (!chunks.length) return;
+    const lang = navigator.language?.startsWith("en") ? navigator.language : "en-GB";
+    const speakFrom = (index: number) => {
+      const utterance = new SpeechSynthesisUtterance(chunks[index]);
+      utterance.lang = lang;
+      /** Still this reply's turn (not stopped, and no other reply started since)? */
+      const mine = () => utteranceRef.current === utterance && activeUtterance === utterance;
+      utterance.onend = () => {
+        if (mine() && index + 1 < chunks.length) {
+          speakFrom(index + 1);
+          return;
+        }
+        if (utteranceRef.current === utterance) utteranceRef.current = null;
+        setSpeaking(false);
+      };
+      utterance.onerror = () => {
+        if (utteranceRef.current === utterance) utteranceRef.current = null;
+        setSpeaking(false);
+      };
+      utteranceRef.current = utterance;
+      activeUtterance = utterance;
+      window.speechSynthesis.speak(utterance);
+    };
+    speakFrom(0);
     setSpeaking(true);
   };
   return { supported, speaking, toggle };
@@ -388,9 +418,29 @@ function speakable(text: string): string {
     .replace(/```[\s\S]*?```/g, " ")
     .replace(/!\[[^\]]*\]\([^)]*\)/g, " ")
     .replace(/\[([^\]]+)\]\([^)]*\)/g, "$1")
+    // Source markers such as [1] or [2, 3] aren't read out.
+    .replace(/\[\d+(?:\s*[,–-]\s*\d+)*\]/g, "")
     .replace(/[*_`#>|]/g, " ")
     .replace(/\s+/g, " ")
+    .replace(/ ([.,;:!?])/g, "$1")
     .trim();
+}
+
+/** Sentences gathered into pieces of up to ~200 characters, for reading aloud. */
+function speechChunks(text: string): string[] {
+  // A sentence ends at . ! or ? followed by a space, so "60.5 mm" stays whole.
+  const sentences = text.split(/(?<=[.!?]["')\]]*)\s+/).map((sentence) => `${sentence} `);
+  const chunks: string[] = [];
+  let current = "";
+  for (const sentence of sentences) {
+    if (current && current.length + sentence.length > 200) {
+      chunks.push(current.trim());
+      current = "";
+    }
+    current += sentence;
+  }
+  if (current.trim()) chunks.push(current.trim());
+  return chunks;
 }
 
 export function AssistantReply({

@@ -10,7 +10,7 @@ import type {
 } from "@/lib/content/advisory-content";
 import { fillTemplate } from "@/lib/content/advisory-messages";
 import type { AdvisoryMessageId, MessageVars } from "@/lib/content/advisory-messages";
-import { formatAmount, formatDay, formatRange, todayIso } from "@/lib/subseasonal";
+import { formatAmount, formatDay, formatRange, outOfOnsetSeason, todayIso } from "@/lib/subseasonal";
 import type { SubseasonalDay, SubseasonalLayerKey, SubseasonalSeries, SubseasonalSpell } from "@/lib/subseasonal";
 
 export type { AdvisoryGroup, Confidence, CropProfile } from "@/lib/content/advisory-content";
@@ -648,10 +648,15 @@ function onsetDraft(forecast: Forecast, series: SubseasonalSeries, ctx: SeasonCo
         ? t("signal.onsetUncertain", { dryRun: String(onset.longest_dry_after), guardDays: onset.guard_days, checkDays: guardDays })
         : t("signal.onsetChecked", { checkDays: guardDays, dryRun: String(onset.longest_dry_after), maxDry }),
     );
+  } else if (outOfOnsetSeason(series.onset_season)) {
+    signals.push(t("signal.onsetOutOfSeason"));
   } else {
     signals.push(t("signal.noOnset", { mm: minMm, days: windowDays, dryDays: maxDry + 1 }));
   }
-  if (firstDate) {
+  const season = series.onset_season;
+  if (season?.searched_from && season.searched_to) {
+    signals.push(t("signal.onsetSearchedSeason", { from: formatDay(season.searched_from, "short"), to: formatDay(season.searched_to, "short") }));
+  } else if (firstDate && !outOfOnsetSeason(season)) {
     signals.push(t("signal.onsetSearchOnly", { date: formatDay(firstDate, "short") }));
   }
 
@@ -795,8 +800,9 @@ function outlookFor(layer: SubseasonalLayerKey, forecast: Forecast, series: Subs
   }
   if (layer === "onset") {
     const onset = series.onset ?? null;
-    if (!onset) return t("outlook.noOnset");
+    if (!onset) return t(outOfOnsetSeason(series.onset_season) ? "outlook.onsetOutOfSeason" : "outlook.noOnset");
     const date = formatDay(onset.date, "weekday");
+    if (onset.observed) return t("outlook.onsetObserved", { date });
     if (onset.date < (window[0]?.date ?? "")) return t("outlook.onsetStarted", { date });
     return t(onset.provisional ? "outlook.onsetExpectedUncertain" : "outlook.onsetExpected", { date });
   }
@@ -864,7 +870,7 @@ function impactFor(
   if (layer === "onset") {
     const onset = series.onset ?? null;
     if (!sowing) return t("impact.onsetNotPlantingTime");
-    if (!onset) return t("impact.onsetNone");
+    if (!onset) return t(outOfOnsetSeason(series.onset_season) ? "impact.onsetOutOfSeason" : "impact.onsetNone");
     return onset.provisional ? t("impact.onsetUncertain") : t("impact.onsetConfirmed");
   }
   const total = window.reduce((sum, day) => sum + rain(day), 0);

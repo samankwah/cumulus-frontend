@@ -49,7 +49,33 @@ export type SubseasonalOnset = {
   provisional: boolean;
   /** Ensemble only: % of members with an onset in the forecast (`day` is their median). */
   probability?: number | null;
+  /** Season tracker: "started" = seen in observed rain; "expected" = in the forecast. A negative
+   * `day` is before the forecast's first day. */
+  status?: "started" | "expected" | null;
+  observed?: boolean;
 };
+
+/** The rainy season a place is in during the run (GMet calendar); onset is only searched inside it. */
+export type SubseasonalOnsetSeason = {
+  zone: "south" | "north";
+  /** Seasonal profile key; null when no onset season is open in the run. */
+  season: string | null;
+  label: string | null;
+  searched_from: string | null;
+  searched_to: string | null;
+  /** Season tracker: the season's own dates and the last observed day searched. */
+  season_start?: string | null;
+  season_end?: string | null;
+  observed_until?: string | null;
+  observed_source?: string | null;
+  /** Latest observed 20 mm burst that a long dry spell then broke. */
+  false_start?: string | null;
+};
+
+/** True when the run falls outside every onset season of the place, so no onset can be forecast. */
+export function outOfOnsetSeason(season: SubseasonalOnsetSeason | null | undefined): boolean {
+  return Boolean(season && !season.season);
+}
 
 export type SubseasonalDay = {
   day: number;
@@ -346,6 +372,11 @@ export type SubseasonalLayer = {
     share?: number | null;
     upcoming_share?: number | null;
     provisional_share?: number | null;
+    /** Season tracker: % started before the run (observed), % with no season open. */
+    started_before_share?: number | null;
+    out_of_season_share?: number | null;
+    /** % where the onset was seen in observed rain (before the run or on its observed days). */
+    observed_share?: number | null;
   };
   description: string;
   /** Onset only: % of Ghana where the rains have set in by each day. */
@@ -419,6 +450,7 @@ export type SubseasonalSeries = {
     extreme_days?: number | null;
   };
   onset?: SubseasonalOnset | null;
+  onset_season?: SubseasonalOnsetSeason | null;
   spells: SubseasonalSpell[];
   thresholds: SubseasonalThresholds;
   guidance: string;
@@ -712,7 +744,7 @@ export type LayerQuery = {
  * draws them needs a new address: bump this with the backend's map style.
  * 2: opaque tiles matching the legend. 3: the Weather Skill agent's rain scale, one square per cell.
  */
-const MAP_STYLE_VERSION = "3";
+const MAP_STYLE_VERSION = "4";
 
 /** Query parameters every layer request shares; optional ones are left out when unset. */
 function layerParams(query: LayerQuery) {
@@ -872,14 +904,21 @@ export function leadDayDate(firstIso: string, day: number) {
 
 /** Countdown value the backend uses for "no onset in this forecast". */
 export const NO_ONSET = 999;
+/** Countdown value for "no onset season open here during this forecast". */
+export const OUT_OF_SEASON_COUNTDOWN = 1999;
+/** Onset-date map value for "no onset season open here during this forecast". */
+export const OUT_OF_SEASON = -9999;
 
 /** A by-day onset value (days from the shown day to onset; <= 0 started) as a short status. */
 export function describeCountdown(value: number | null | undefined, dayIso: string) {
   if (value === null || value === undefined || !Number.isFinite(value)) {
     return { status: "–", detail: "" };
   }
+  if (value >= OUT_OF_SEASON_COUNTDOWN) {
+    return { status: "Out of season", detail: "No onset season is open here in these dates" };
+  }
   if (value >= NO_ONSET) {
-    return { status: "Not in this forecast", detail: "No onset within the 46 days" };
+    return { status: "Not yet", detail: "No onset expected within the 46 days" };
   }
   const days = Math.round(value);
   const onsetIso = leadDayDate(dayIso, days + 1);
@@ -892,12 +931,15 @@ export function describeCountdown(value: number | null | undefined, dayIso: stri
   return { status: `Onset in ${days} day${days === 1 ? "" : "s"}`, detail: formatDay(onsetIso, "weekday") };
 }
 
-/** An onset map value (lead day, 0 = none in the window) as a date. */
+/** An onset map value as a date: a lead day (>= 1), an onset before the forecast (< 0, the date
+ * `first + value`), none yet (0) or out of season (OUT_OF_SEASON). */
 export function formatOnset(value: number | null | undefined, firstIso: string, lastIso: string) {
   if (value === null || value === undefined || !Number.isFinite(value)) {
     return "–";
   }
-  return value >= 1 ? formatDay(leadDayDate(firstIso, Math.round(value)), "weekday") : `No onset by ${formatDay(lastIso, "short")}`;
+  if (value <= OUT_OF_SEASON) return "Out of season";
+  if (value < 0) return `Started ${formatDay(leadDayDate(firstIso, Math.round(value) + 1), "weekday")} (observed)`;
+  return value >= 1 ? formatDay(leadDayDate(firstIso, Math.round(value)), "weekday") : `Not yet by ${formatDay(lastIso, "short")}`;
 }
 
 export function formatRange(startIso: string, endIso: string) {

@@ -485,7 +485,7 @@ test("onset opens by day: where the rains have set in, how soon elsewhere, and t
   const region = page.locator('[class*="forecast-feature"] .leaflet-interactive').first();
   await region.waitFor({ state: "attached", timeout: 30_000 });
   await region.hover({ force: true });
-  await expect(page.locator(".leaflet-tooltip").last()).toContainText(/Rains have set in|Onset in \d+ days?|Not in this forecast/);
+  await expect(page.locator(".leaflet-tooltip").last()).toContainText(/Rains have set in|Onset in \d+ days?|Not yet|Out of season/);
 
   await region.click({ force: true });
   await expect(page.getByTestId("dashboard-drawer")).toHaveClass(/open/);
@@ -493,7 +493,7 @@ test("onset opens by day: where the rains have set in, how soon elsewhere, and t
   await expect(page.getByTestId("drawer-summary-strip")).toContainText("Sat 26 Sep");
   await expect(page.getByTestId("drawer-summary-strip")).toContainText(/before|after|the day shown/);
   await expect(page.getByTestId("subseasonal-onset-marker")).toHaveCount(1);
-  await expect(page.getByTestId("subseasonal-onset-rule")).toContainText("20 mm falls within 3 days");
+  await expect(page.getByTestId("subseasonal-onset-rule")).toHaveCount(0);
   await expect(page.getByTestId("subseasonal-advisory-headline")).toContainText("Sat 26 Sep");
 
   // The whole-run view maps the onset date itself.

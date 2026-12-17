@@ -445,7 +445,7 @@ export function RainChart({
           const barWidth = Math.max(2, slot * 0.72);
           return (
             <>
-              {onset ? (
+              {onset && onset.day >= 1 ? (
                 <g data-testid="subseasonal-onset-marker">
                   <rect
                     className="ss-chart-band onset"

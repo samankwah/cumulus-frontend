@@ -150,7 +150,9 @@ export const ADVISORY_MESSAGE_DEFAULTS = {
   "outlook.extremeForecast": "{mm} mm or more in a day forecast on {dates}{later}.",
   "outlook.andLater": " and later",
   "outlook.noOnset": "No steady start of the rains in this forecast.",
+  "outlook.onsetOutOfSeason": "These dates are outside the season when the rains start here.",
   "outlook.onsetStarted": "Rains started {date}.",
+  "outlook.onsetObserved": "Rains started {date} (observed): the season is under way.",
   "outlook.onsetExpected": "Rains expected to start {date}.",
   "outlook.onsetExpectedUncertain": "Rains expected to start {date}, not yet certain.",
   "outlook.rainTotal": "About {mm} mm of rain in {days} days",
@@ -184,6 +186,7 @@ export const ADVISORY_MESSAGE_DEFAULTS = {
   "impact.extreme": "Very heavy rain can flood low fields, wash away seed and fertilizer, and cut off roads.",
   "impact.onsetNotPlantingTime": "It is not planting time.",
   "impact.onsetNone": "The rains have not started reliably. Planting now risks a false start.",
+  "impact.onsetOutOfSeason": "No rainy season starts here in these dates. Rain now is not a planting signal.",
   "impact.onsetUncertain": "Rains may start, but a dry spell could still follow.",
   "impact.onsetConfirmed": "Soils should be wet enough to plant once the rains start.",
   "impact.rainHarvestWet": "Rain at harvest time. {HarvestRisk}.",
@@ -217,6 +220,8 @@ export const ADVISORY_MESSAGE_DEFAULTS = {
   "signal.onsetChecked": "Longest dry run in the {checkDays} days after: {dryRun} days (limit {maxDry}).",
   "signal.noOnset": "No {mm} mm burst within {days} days that stays clear of a {dryDays}+ day dry spell.",
   "signal.onsetSearchOnly": "Only this forecast is searched; rain before {date} is not counted.",
+  "signal.onsetOutOfSeason": "Onset is only looked for early in each rainy season (south: major 1 Feb–30 Apr, minor 15 Aug–7 Oct; north: 15 Mar–30 Jun). These dates fall after that, while the rains head to cessation, so no onset is forecast.",
+  "signal.onsetSearchedSeason": "Searched for an onset from {from} to {to}, inside this area's rainy season.",
 
   /* ---- Advisory panel labels */
   "panel.kicker": "What to do · Agromet advisory",

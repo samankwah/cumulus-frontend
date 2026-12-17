@@ -34,6 +34,7 @@ import {
   weeklyExtremeChance,
   dayCountSpread,
   observedDayCount,
+  outOfOnsetSeason,
 } from "@/lib/subseasonal";
 import type { SpellKind, SpellStat, SpellStatus, StatView, SubseasonalAggregation, SubseasonalLayerKey, SubseasonalSeries } from "@/lib/subseasonal";
 import { useSiteContent } from "@/lib/content/content-context";
@@ -552,13 +553,45 @@ function heroFor(layer: SubseasonalLayerKey, series: SubseasonalSeries, today: s
     const onset = series.onset;
     const last = all[all.length - 1];
     const windowDays = thresholds.onset_window_days ?? 3;
-    if (!onset) {
+    if (!onset && outOfOnsetSeason(series.onset_season)) {
       return {
         label: `Onset · ${all.length}-day forecast`,
-        value: "None",
-        unit: last ? `by ${formatDay(last.date, "short")}` : "",
-        context: `No ${thresholds.onset_mm ?? 20} mm burst without a long dry spell after it`,
+        value: "Not in season",
+        unit: "",
+        context: `No ${series.onset_season?.zone === "north" ? "northern" : "southern"} onset season falls in these dates, so none is searched for`,
         whole: null,
+      };
+    }
+    if (!onset) {
+      const season = series.onset_season;
+      const searchedTo = season?.searched_to ?? last?.date;
+      const falseStart = season?.false_start ? `False start ${formatDay(season.false_start, "short")}: a burst then a long dry spell` : null;
+      return {
+        label: `Onset · ${all.length}-day forecast`,
+        value: "Not yet",
+        unit: searchedTo ? `by ${formatDay(searchedTo, "short")}` : "",
+        context: season?.searched_from
+          ? `No ${thresholds.onset_mm ?? 20} mm burst without a long dry spell after it since ${formatDay(season.searched_from, "short")}`
+          : `No ${thresholds.onset_mm ?? 20} mm burst without a long dry spell after it`,
+        whole: falseStart,
+      };
+    }
+    if (onset.status === "started" && onset.observed) {
+      // Seen in observed rain: the season has started, whatever the forecast does next.
+      const season = series.onset_season;
+      const source = season?.observed_source ? ` (${season.observed_source})` : "";
+      return {
+        label: "Rains started · observed",
+        value: formatDay(onset.date, "weekday"),
+        unit: "",
+        context: `${formatAmount(onset.rain_mm, "mm")} within ${windowDays} days, seen in observed rain${source}`,
+        whole:
+          [
+            onset.provisional ? `Dry-spell check so far covers ${onset.guard_days} of ${thresholds.onset_guard_days ?? 30} days` : null,
+            season?.false_start ? `After a false start on ${formatDay(season.false_start, "short")}` : null,
+          ]
+            .filter(Boolean)
+            .join(" · ") || null,
       };
     }
     // Where the shown day stands relative to the onset, as on the map.
@@ -1047,15 +1080,10 @@ function layerSections({
     };
   }
   if (layer === "onset") {
-    const { thresholds } = series;
     return {
       charts: [
       <Section key="onset">
         <RainChart series={series} currentDay={currentDay} onSelectDay={onSeekDay} onset={series.onset ?? null} />
-        <p className="ss-onset-rule" data-testid="subseasonal-onset-rule">
-          Onset: the first rain day after which {thresholds.onset_mm ?? 20} mm falls within {thresholds.onset_window_days ?? 3} days, with no dry
-          spell over {thresholds.onset_max_dry_days ?? 10} days in the next {thresholds.onset_guard_days ?? 30}. Forecast days only.
-        </p>
       </Section>,
       ],
       details: [],
@@ -1412,3 +1440,4 @@ export function SubseasonalDrawer({ state, onSeekDay }: { state: SubseasonalStat
 function sentenceCase(text: string) {
   return text.charAt(0).toUpperCase() + text.slice(1);
 }
+

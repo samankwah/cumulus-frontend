@@ -46,6 +46,14 @@ function ClassLegend({ layer }: { layer: SubseasonalLayer }) {
   );
 }
 
+/** A short label for an onset-date legend step: the season tracker's classes, then each week's first date. */
+function onsetStepLabel(label: string, position: number) {
+  if (label === "Out of season") return "Off season";
+  if (label.startsWith("Started before")) return "Started";
+  if (label === "Not yet") return "Not yet";
+  return position === 0 ? "None" : label.split("–")[0];
+}
+
 /** Onset dates: one band per forecast week, each starting with its first date; grey for no onset. */
 function OnsetLegend({ layer }: { layer: SubseasonalLayer }) {
   const { legend, stats } = layer;
@@ -62,20 +70,29 @@ function OnsetLegend({ layer }: { layer: SubseasonalLayer }) {
             title={bin.label}
             aria-label={bin.label}
           >
-            <span aria-hidden="true">{position === 0 ? "None" : bin.label.split("–")[0]}</span>
+            <span aria-hidden="true">{onsetStepLabel(bin.label, position)}</span>
           </span>
         ))}
       </div>
       <figcaption className="ss-legend-caption">
         <span>
-          {stats.share !== null && stats.share !== undefined ? (
+          {stats.observed_share ? (
+            <>
+              Started (observed) in <strong>{Math.round(stats.observed_share)}%</strong> of Ghana
+              {stats.share !== null && stats.share !== undefined && stats.share - stats.observed_share >= 0.5 ? (
+                <>
+                  {" "}· expected in <strong>{Math.round(stats.share - stats.observed_share)}%</strong>
+                </>
+              ) : null}
+            </>
+          ) : stats.share !== null && stats.share !== undefined ? (
             <>
               Onset across <strong>{Math.round(stats.share)}%</strong> of Ghana
             </>
           ) : (
             "Onset date"
           )}
-          {earliest ? (
+          {earliest && !stats.observed_share ? (
             <>
               {" "}
               · earliest <strong>{earliest}</strong>
@@ -104,7 +121,7 @@ function CountdownLegend({ layer }: { layer: SubseasonalLayer }) {
             title={bin.label}
             aria-label={bin.label}
           >
-            <span aria-hidden="true">{bin.label.replace(" days", "").replace("Not in forecast", "None")}</span>
+            <span aria-hidden="true">{bin.label.replace(" days", "").replace("Not in forecast", "None").replace("Out of season", "Off season")}</span>
           </span>
         ))}
       </div>

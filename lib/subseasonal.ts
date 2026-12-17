@@ -707,9 +707,17 @@ export type LayerQuery = {
   threshold?: number | null;
 };
 
+/**
+ * Run responses (tiles, legends, area values) are cached for good, so a change to how the backend
+ * draws them needs a new address: bump this with the backend's map style.
+ * 2: opaque tiles matching the legend. 3: the Weather Skill agent's rain scale, one square per cell.
+ */
+const MAP_STYLE_VERSION = "3";
+
 /** Query parameters every layer request shares; optional ones are left out when unset. */
 function layerParams(query: LayerQuery) {
   const params: Record<string, string> = {
+    v: MAP_STYLE_VERSION,
     run_id: query.runId,
     layer: query.layer,
     aggregation: query.aggregation,
@@ -799,11 +807,8 @@ function spellParams(spellDays: SpellDays | undefined): Record<string, string> {
 }
 
 /** Tile URL for any selection, built client-side so neighbouring days can be prefetched. */
-/** Tiles are cached for good; bumped with the backend's tile style (2: opaque, matching the legend). */
-const TILE_STYLE_VERSION = "2";
-
 export function subseasonalTileUrl(query: LayerQuery) {
-  const params = new URLSearchParams({ v: TILE_STYLE_VERSION, ...layerParams(query) });
+  const params = new URLSearchParams(layerParams(query));
   return resolveBackendUrl(`/subseasonal/tiles/{z}/{x}/{y}.png?${params.toString()}`);
 }
 

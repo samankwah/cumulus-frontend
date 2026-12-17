@@ -139,7 +139,8 @@ export function SteppedLegend({ layer }: { layer: SubseasonalLayer }) {
   }
   return (
     <figure className="ss-legend" data-testid="subseasonal-legend" aria-label={`${layer.layer_label} legend in ${unit}`}>
-      <div className="ss-legend-bar" role="list">
+      {/* Many steps (the 14-step rain scale) get tighter labels so they fit on a phone. */}
+      <div className={`ss-legend-bar${legend.bins.length > 10 ? " is-dense" : ""}`} role="list">
         <span className="ss-legend-unit" aria-hidden="true">
           {unit}
         </span>

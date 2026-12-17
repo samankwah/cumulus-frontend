@@ -882,6 +882,25 @@
   cursor: default;
 }
 
+.ss-legend-bar.is-dense .ss-legend-step {
+  padding-left: 3px;
+}
+
+@media (max-width: 640px) {
+  .ss-legend-bar.is-dense {
+    font-size: 0.68rem;
+    letter-spacing: -0.02em;
+  }
+
+  .ss-legend-bar.is-dense .ss-legend-step {
+    padding-left: 2px;
+  }
+
+  .ss-legend-bar.is-dense .ss-legend-unit {
+    padding: 0 5px;
+  }
+}
+
 .ss-legend-step + .ss-legend-step {
   box-shadow: inset 1px 0 0 rgba(255, 255, 255, 0.35);
 }

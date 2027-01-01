@@ -49,7 +49,7 @@ Set these in `.env.local`. They are inlined at **build time**, so rebuild after 
 
 | Variable | Default | Purpose |
 | --- | --- | --- |
-| `NEXT_PUBLIC_API_BASE_URL` | `https://cumulus-backend.vercel.app` | Backend base URL. Use `http://127.0.0.1:8000` for local development. |
+| `NEXT_PUBLIC_API_BASE_URL` | `https://cumulus-backend-jn7m.onrender.com` | Backend base URL. Use `http://127.0.0.1:8000` for local development. |
 | `NEXT_PUBLIC_ENABLE_SEASONAL` | `0` | Set to `1` to show the seasonal outlook switch. |
 
 ### URL parameters

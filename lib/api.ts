@@ -13,7 +13,7 @@ import type {
   SeasonalProbabilityMapProduct,
 } from "@/lib/types";
 
-const PRODUCTION_API_BASE_URL = "https://cumulus-backend.vercel.app";
+const PRODUCTION_API_BASE_URL = "https://cumulus-backend-jn7m.onrender.com";
 const IMMUTABLE_BACKEND_DEPLOYMENT_HOST_PATTERN =
   /^cumulus-backend-[a-z0-9]+-0243999631a-5912s-projects\.vercel\.app$/;
 

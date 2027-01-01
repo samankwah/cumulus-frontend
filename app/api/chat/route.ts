@@ -26,7 +26,7 @@ import { recordMemberChat, refundMemberQuestion, takeMemberQuestion } from "@/li
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
-export const maxDuration = 800;
+export const maxDuration = 300;
 
 const BUDGET_MS = (maxDuration - 40) * 1000;
 

@@ -218,7 +218,7 @@ export function ModelChoice({
       className="ss-model-field"
       label="Forecast model"
       testId={layout === "panel" ? "ss-family" : "ss-mfamily"}
-      align="start"
+      align={layout === "panel" ? "start" : "end"}
       value={grid.family}
       onChange={(key) => {
         const option = grid.families.find((item) => item.key === key);

@@ -742,6 +742,25 @@ test("the model picker offers the forecast model and its downscaling as two choi
     .toBe(true);
 });
 
+test("on phones the model menus open inside the screen", async ({ page }) => {
+  await mockSubseasonal(page, { models: true });
+  for (const width of [320, 390]) {
+    await page.setViewportSize({ width, height: 844 });
+    await page.goto("/", { waitUntil: "domcontentloaded" });
+    await expect(page.getByTestId("subseasonal-timeline")).toBeVisible();
+    await page.getByTestId("ss-mobile-options").click();
+    for (const id of ["ss-mfamily", "ss-mdownscaling"]) {
+      await page.getByTestId(id).click();
+      const box = await page.getByTestId(`${id}-menu`).boundingBox();
+      expect(box).not.toBeNull();
+      expect(box!.x).toBeGreaterThanOrEqual(0);
+      expect(box!.x + box!.width).toBeLessThanOrEqual(width);
+      await test.info().attach(`${id}-${width}`, { body: await page.screenshot(), contentType: "image/png" });
+      await page.keyboard.press("Escape");
+    }
+  }
+});
+
 test("observed days replace the forecast on elapsed days", async ({ page }) => {
   const { requests } = await mockSubseasonal(page, { observed: true, ensembleDays: true, ensembleArea: true });
   await page.goto("/?area=region&name=Northern&day=5", { waitUntil: "domcontentloaded" });
